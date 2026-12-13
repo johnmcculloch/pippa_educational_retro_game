@@ -153,6 +153,7 @@ class SoundFX:
             self.level_sound = self._make_level_up_sound()
             self.jump_sound = self._make_jump_sound()
             self.spring_sound = self._make_spring_sound()
+            self.fart_sounds = self._make_fart_sounds()
             self.enabled = True
         except Exception as e:
             print(f"Audio notice: {e}")
@@ -207,6 +208,69 @@ class SoundFX:
             comb.extend(self._tone(freq, 0.04, 0.22))
         return pygame.mixer.Sound(buffer=comb.tobytes())
 
+    def _make_fart_sounds(self):
+        # Optional override: drop assets/fart.ogg (or .wav) to use a recorded clip
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        for fname in ("fart.ogg", "fart.wav"):
+            custom_path = os.path.join(base_dir, "assets", fname)
+            if os.path.exists(custom_path):
+                try:
+                    return [pygame.mixer.Sound(custom_path)]
+                except Exception:
+                    pass
+
+        sr = self.sample_rate
+        mixer_info = pygame.mixer.get_init()
+        is_stereo = bool(mixer_info and mixer_info[2] == 2)
+
+        # (duration_s, start_hz, end_hz, flutter_hz, double_toot)
+        presets = [
+            (0.46, 118.0, 50.0, 26.0, False),  # Classic whoopee cushion
+            (0.36, 235.0, 68.0, 34.0, False),  # Squeaky poot
+            (0.54, 102.0, 48.0, 22.0, True),   # Bubbly double-toot (prrt-BRRRT!)
+        ]
+
+        sounds = []
+        for dur, f_start, f_end, flutter_hz, double_toot in presets:
+            num_samples = int(sr * dur)
+            buf = array.array("h")
+            phase = 0.0
+            for i in range(num_samples):
+                t = i / sr
+                p = i / max(1, num_samples)
+
+                # Downward pitch droop + slight wobble
+                freq = f_start + (f_end - f_start) * (p ** 0.75)
+                freq += 8.0 * math.sin(2.0 * math.pi * (flutter_hz * 0.5) * t)
+                phase += 2.0 * math.pi * max(25.0, freq) / sr
+
+                # Brassy reed/whoopee-cushion harmonics with soft clipping
+                raw = (
+                    math.sin(phase)
+                    + 0.55 * math.sin(2.0 * phase)
+                    + 0.35 * math.sin(3.0 * phase)
+                    + 0.25 * math.sin(4.0 * phase)
+                )
+                buzz = math.tanh(raw * 1.45)
+
+                # Flapping sputter + airy puff noise
+                flutter = 0.60 + 0.40 * math.sin(2.0 * math.pi * flutter_hz * t)
+                noise = random.uniform(-1.0, 1.0) * 0.20
+
+                # Punchy attack & smooth tail fade
+                env = min(1.0, p / 0.05) * (max(0.0, (1.0 - p) / 0.18) if p > 0.82 else 1.0)
+                if double_toot and 0.34 < p < 0.48:
+                    env *= 0.18
+
+                val = int(32767 * 0.34 * env * (buzz * flutter + noise))
+                val = max(-32000, min(32000, val))
+                buf.append(val)
+                if is_stereo:
+                    buf.append(val)
+
+            sounds.append(pygame.mixer.Sound(buffer=buf.tobytes()))
+        return sounds
+
     def play_gem(self):
         if self.enabled:
             self.sfx_channel.play(self.gem_sound)
@@ -230,6 +294,10 @@ class SoundFX:
     def play_spring(self):
         if self.enabled:
             self.sfx_channel.play(self.spring_sound)
+
+    def play_fart(self):
+        if self.enabled and self.fart_sounds:
+            self.sfx_channel.play(random.choice(self.fart_sounds))
 
 
 # -------------------------------------------------------------

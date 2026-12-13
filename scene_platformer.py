@@ -21,8 +21,9 @@ FONT_TINY = pygame.font.Font(None, 20)
 GRAVITY = 0.65
 MAX_FALL = 13.5
 RUN_SPEED = 5.4
-JUMP_VEL = -14.2
-SPRING_VEL = -18.5
+JUMP_VEL = -15.4         # ~175px (3.5 tiles) -> easily clears 3-tile brick rows
+DOUBLE_JUMP_VEL = -13.2  # Fun mid-air hop -> reaches every high yellow platform
+SPRING_VEL = -21.2       # ~335px (6.5 tiles) -> springs clear Row 5 platforms
 COYOTE_FRAMES = 7
 JUMP_BUFFER_FRAMES = 7
 
@@ -97,6 +98,7 @@ class PlatformerScene:
         self.vy = 0.0
         self.facing_right = True
         self.on_ground = False
+        self.jumps_left = 2
         self.coyote_timer = 0
         self.jump_buffer = 0
         self.invuln_timer = 0
@@ -223,6 +225,7 @@ class PlatformerScene:
     def reset_after_school(self, school_lang):
         self.vx = 0.0
         self.vy = 0.0
+        self.jumps_left = 2
         self.active_fingers.clear()
         self.mouse_touch_pos = None
         self.hovered_school = None
@@ -373,7 +376,7 @@ class PlatformerScene:
                 self.director.return_to_menu()
         elif event.type == pygame.KEYUP:
             if event.key in (pygame.K_SPACE, pygame.K_UP, pygame.K_w) and self.vy < -5.5:
-                self.vy *= 0.55  # Variable jump height
+                self.vy *= 0.72  # Gentle variable jump height for quick taps
 
         # Gamepad
         elif event.type == pygame.JOYBUTTONDOWN:
@@ -384,7 +387,7 @@ class PlatformerScene:
                     self._trigger_jump()
         elif event.type == pygame.JOYBUTTONUP:
             if event.button == 0 and self.vy < -5.5:
-                self.vy *= 0.55
+                self.vy *= 0.72
         elif event.type == pygame.JOYHATMOTION:
             hx, hy = event.value
             if hy == 1:
@@ -496,6 +499,7 @@ class PlatformerScene:
                     c["alive"] = False
                     c["squash_timer"] = 24
                     self.vy = -10.0
+                    self.jumps_left = 1
                     self.director.score += 50
                     self._play_sfx("play_gem")
                     self._spawn_burst(c["rect"].centerx, c["rect"].centery, (255, 180, 70), 12)
@@ -564,21 +568,33 @@ class PlatformerScene:
                 elif self.vx < 0:
                     self.player_rect.left = tile["rect"].right
 
-        # 2. Coyote time & Jump Buffer
+        # 2. Coyote time, Jump Buffer & Kid-Friendly Double Jump
         if self.on_ground:
             self.coyote_timer = COYOTE_FRAMES
+            self.jumps_left = 2
         elif self.coyote_timer > 0:
             self.coyote_timer -= 1
+        else:
+            self.jumps_left = min(self.jumps_left, 1)
 
         if self.jump_buffer > 0:
             self.jump_buffer -= 1
 
-        if self.jump_buffer > 0 and self.coyote_timer > 0:
-            self.vy = JUMP_VEL
-            self.on_ground = False
-            self.coyote_timer = 0
-            self.jump_buffer = 0
-            self._play_sfx("play_jump", fallback="play_gem")
+        if self.jump_buffer > 0:
+            if self.coyote_timer > 0:
+                self.vy = JUMP_VEL
+                self.on_ground = False
+                self.coyote_timer = 0
+                self.jump_buffer = 0
+                self.jumps_left = 1
+                self._play_sfx("play_jump", fallback="play_gem")
+            elif self.jumps_left > 0:
+                self.vy = DOUBLE_JUMP_VEL
+                self.on_ground = False
+                self.jump_buffer = 0
+                self.jumps_left -= 1
+                self._play_sfx("play_jump", fallback="play_gem")
+                self._spawn_burst(self.player_rect.centerx, self.player_rect.bottom, (255, 255, 255), 6)
 
         # 3. Gravity & Vertical Collisions
         prev_bottom = self.player_rect.bottom
@@ -615,20 +631,33 @@ class PlatformerScene:
             if self.vy < 0:
                 self.vy = 0.0
 
-        # Forgiving pit rescue (pop right back onto last safe ledge)
+        # Forgiving pit rescue (pop right back onto last safe ledge with a silly toot!)
         if self.player_rect.top > HEIGHT + 30:
             self.player_rect.midbottom = (self.last_safe_pos[0], self.last_safe_pos[1] - 10)
             self.vx = 0.0
-            self.vy = -6.0
+            self.vy = -7.0
+            self.jumps_left = 1
             self.invuln_timer = 45
-            self._play_sfx("play_buzz")
-            self._set_banner("Oops! Hopped back onto safe ground!", 75)
+            self._play_sfx("play_fart", fallback="play_buzz")
+            self._spawn_burst(self.player_rect.centerx, self.player_rect.bottom, (145, 210, 70), 10)
+            self._spawn_popup(
+                self.player_rect.centerx,
+                self.player_rect.top - 10,
+                random.choice(["PFFFT!", "TOOT!", "PRRRT!"]),
+                (170, 240, 95),
+            )
+            self._set_banner(random.choice([
+                "PFFFT! Hopped back onto safe ground!",
+                "TOOT! Good thing pits are bouncy!",
+                "PRRRT! Oops, back on solid ground!",
+            ]), 80)
 
         # 4. Springs
         for sp in self.springs:
             if self.player_rect.colliderect(sp["rect"]) and self.vy >= 0:
                 self.vy = SPRING_VEL
                 self.on_ground = False
+                self.jumps_left = 1
                 sp["bounce_timer"] = 14
                 self._play_sfx("play_spring", fallback="play_jump")
                 self._spawn_burst(sp["rect"].centerx, sp["rect"].top, (255, 220, 80), 8)
@@ -924,8 +953,8 @@ class PlatformerScene:
         if self.show_touch_ui:
             self._draw_touch_controls(surface)
         else:
-            hint = FONT_TINY.render("Arrows/A-D: Run  |  SPACE/W: Jump  |  ENTER at School Door  |  ESC: Menu", True, (240, 245, 255))
-            pill = pygame.Rect(WIDTH // 2 - 275, HEIGHT - 28, 550, 22)
+            hint = FONT_TINY.render("Arrows/A-D: Run  |  SPACE/W: Jump (x2 Double Jump)  |  ENTER at School  |  ESC: Menu", True, (240, 245, 255))
+            pill = pygame.Rect(WIDTH // 2 - 315, HEIGHT - 28, 630, 22)
             pygame.draw.rect(surface, (18, 22, 36), pill, border_radius=6)
             surface.blit(hint, hint.get_rect(center=pill.center))
 
@@ -934,7 +963,7 @@ class PlatformerScene:
 # ISOLATED STANDALONE TEST HARNESS (python3 scene_platformer.py)
 # -------------------------------------------------------------
 if __name__ == "__main__":
-    from pippa_educational_retrogame import GameDirector, draw_persistent_hud
+    from pippa_educational_retrogame import GameDirector, draw_persistent_hud, FPS
     from gameplay_parameters import load_worlds
 
     pygame.init()
