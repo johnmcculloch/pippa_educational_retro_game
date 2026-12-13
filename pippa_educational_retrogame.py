@@ -2,464 +2,493 @@ import pygame
 import sys
 import os
 import math
+import json
 import array
+import random
 import hashlib
-import subprocess
+import shutil
 import tempfile
+import threading
+import subprocess
+import importlib
+
+IS_WEB = (sys.platform == "emscripten")
 
 # Initialize Pygame & Mixer before importing scene modules
 pygame.init()
 pygame.font.init()
+
 try:
-    pygame.mixer.init(frequency=44100, size=-16, channels=1, buffer=512)
+    if not pygame.mixer.get_init():
+        pygame.mixer.init(frequency=44100, size=-16, channels=2, buffer=1024)
+    pygame.mixer.set_num_channels(8)
 except Exception as e:
     print(f"Warning: Audio mixer failed to initialize: {e}")
 
+pygame.event.pump()
+try:
+    pygame.joystick.init()
+except Exception:
+    pass
+
 from characters import CHARACTERS, CHARACTER_KEYS, load_character_sprite
-from gameplay_parameters import LEVELS, load_mazes
+from gameplay_parameters import LEVELS, load_mazes, load_worlds
 from scene_addition_carryover import AdditionCarryoverScene
 from scene_compare import CompareScene
 from scene_french_words import FrenchWordContextScene
 from scene_french_spelling import FrenchSpellingScene
 from scene_french_sentence import FrenchSentenceTrainScene
+from scene_platformer import PlatformerScene
 
-# Optional gTTS for high-fidelity offline-cached voices
-try:
-    from gtts import gTTS
-    HAS_GTTS = True
-except ImportError:
-    HAS_GTTS = False
-
-# ==============================================================================
-# CONSTANTS & FONTS
-# ==============================================================================
+# -------------------------------------------------------------
+# CONSTANTS & PALETTE
+# -------------------------------------------------------------
 WIDTH, HEIGHT = 900, 650
+FPS = 60
 
 BG_COLOR = (24, 26, 36)
-COLOR_WALL = (55, 65, 85)
-COLOR_WALL_BORDER = (75, 85, 110)
-COLOR_TEXT_LIT = (255, 255, 255)
+COLOR_WALL = (45, 52, 70)
+COLOR_CARD = (34, 38, 54)
+COLOR_CARD_SEL = (52, 60, 88)
 COLOR_TEXT_DIM = (120, 130, 155)
+COLOR_TEXT_LIT = (255, 255, 255)
 COLOR_ACCENT = (255, 204, 0)
 COLOR_TARGET = (129, 140, 248)
 COLOR_FEEDBACK = (239, 68, 68)
 COLOR_SUCCESS = (34, 197, 94)
 
-FONT_BIG = pygame.font.Font(None, 84)
+COLOR_FR_SCHOOL = (37, 99, 235)
+COLOR_EN_SCHOOL = (225, 29, 72)
+COLOR_SCHOOL_DONE = (75, 85, 105)
+
+COLOR_RUBY = (239, 68, 68)
+COLOR_EMERALD = (16, 185, 129)
+COLOR_DIAMOND = (56, 189, 248)
+
+FONT_BIG = pygame.font.Font(None, 72)
 FONT_MED = pygame.font.Font(None, 36)
-FONT_SMALL = pygame.font.Font(None, 26)
-
-DEFAULT_MAZE = [
-    "##################",
-    "# . . . . P . .  #",
-    "#. ### . . ### . #",
-    "#. # . . . . # . #",
-    "#. # . ### . # . #",
-    "#. . . . . . . . #",
-    "### . ##### . ####",
-    "# . . # . # . .  #",
-    "F . . # . # . .  E",
-    "##################",
-]
-
-# ==============================================================================
-# LOCALIZATION DICTIONARY (i18n)
-# ==============================================================================
-I18N = {
-    "en": {
-        "enter_school": "Press SPACE or (A) to enter the English School!",
-        "school_already_done": "You already graduated from the English School!",
-        "school_prompt": "Press (A) / SPACE to enter School",
-        "graduated": "GRADUATED",
-        "level_complete": "Level Complete! Moving to next level!",
-    },
-    "fr": {
-        "enter_school": "Appuie sur ESPACE ou (A) pour entrer dans l'École !",
-        "school_already_done": "Tu as déjà terminé les défis de l'École française !",
-        "school_prompt": "Appuie sur (A) / ESPACE pour entrer",
-        "graduated": "TERMINÉ",
-        "level_complete": "Niveau terminé ! En route pour le niveau suivant !",
-    }
-}
-
-def t(key, lang="en", **kwargs):
-    text = I18N.get(lang, I18N["en"]).get(key, key)
-    if kwargs:
-        try:
-            return text.format(**kwargs)
-        except Exception:
-            return text
-    return text
+FONT_SMALL = pygame.font.Font(None, 24)
+FONT_TINY = pygame.font.Font(None, 20)
 
 
-# ==============================================================================
-# PROCEDURAL 16-BIT SOUND EFFECTS
-# ==============================================================================
-class SoundFX:
-    def __init__(self):
-        self.enabled = pygame.mixer.get_init() is not None
-        if self.enabled:
-            self.gem_snd = self._make_tone([587.33, 880.0], [0.05, 0.08], volume=0.25)
-            self.success_snd = self._make_tone([523.25, 659.25, 783.99, 1046.50], [0.08, 0.08, 0.08, 0.22], volume=0.3)
-            self.buzz_snd = self._make_tone([150.0, 110.0], [0.12, 0.18], volume=0.3, wave="square")
-            self.level_up_snd = self._make_tone([440.0, 554.37, 659.25, 880.0, 1108.73], [0.08, 0.08, 0.08, 0.10, 0.3], volume=0.35)
-
-    def _make_tone(self, freqs, durations, volume=0.3, wave="sine"):
-        sample_rate = 44100
-        buf = array.array("h")
-        for freq, dur in zip(freqs, durations):
-            n_samples = int(sample_rate * dur)
-            for i in range(n_samples):
-                t_sec = i / sample_rate
-                env = 1.0 - (i / n_samples) * 0.4
-                if wave == "square":
-                    val = 1.0 if math.sin(2 * math.pi * freq * t_sec) >= 0 else -1.0
-                else:
-                    val = math.sin(2 * math.pi * freq * t_sec)
-                buf.append(int(val * volume * env * 32767))
-        return pygame.mixer.Sound(buffer=buf)
-
-    def play_gem(self):
-        if self.enabled:
-            self.gem_snd.play()
-
-    def play_success(self):
-        if self.enabled:
-            self.success_snd.play()
-
-    def play_buzz(self):
-        if self.enabled:
-            self.buzz_snd.play()
-
-    def play_level_up(self):
-        if self.enabled:
-            self.level_up_snd.play()
-
-
-# ==============================================================================
-# SMART SPEECH ENGINE (gTTS Cached + OS Native Fallback)
-# ==============================================================================
-import shutil
-import threading
-
-# ==============================================================================
-# AUTO-BOOTSTRAP gTTS (Bypasses PEP 668 externally-managed-environment on Pi)
-# ==============================================================================
-try:
-    from gtts import gTTS
-    HAS_GTTS = True
-except ImportError:
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    local_libs = os.path.join(base_dir, ".pippa_libs")
-    if os.path.isdir(local_libs) and local_libs not in sys.path:
-        sys.path.insert(0, local_libs)
-    try:
-        from gtts import gTTS
-        HAS_GTTS = True
-    except ImportError:
-        print("Installing gTTS locally into .pippa_libs for natural voices...")
-        try:
-            subprocess.check_call([
-                sys.executable, "-m", "pip", "install",
-                "--target", local_libs, "--quiet", "gTTS"
-            ])
-            if local_libs not in sys.path:
-                sys.path.insert(0, local_libs)
-            from gtts import gTTS
-            HAS_GTTS = True
-            print("gTTS installed successfully!")
-        except Exception as e:
-            print(f"Auto-install of gTTS failed: {e}")
-            HAS_GTTS = False
-
-
-# ==============================================================================
-# SMART SPEECH ENGINE (gTTS Cached + Reliable Pi/Mac MP3 Playback)
-# ==============================================================================
-class SmartSpeechEngine:
-    def __init__(self):
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        self.cache_dir = os.path.join(base_dir, "voice_cache")
-        os.makedirs(self.cache_dir, exist_ok=True)
-        self.proc = None
-        self.channel = None
-        self.is_generating = False
-
-        # Detect the best CLI audio player on macOS / Raspberry Pi Linux
-        self.cli_player = None
-        if sys.platform == "darwin" and shutil.which("afplay"):
-            self.cli_player = ["afplay"]
-        else:
-            for cmd in (
-                ["mpg123", "-q"],
-                ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"],
-                ["mpv", "--no-video", "--really-quiet"],
-                ["cvlc", "--play-and-exit", "--quiet"],
-            ):
-                if shutil.which(cmd[0]):
-                    self.cli_player = cmd
-                    break
-
-    def stop(self):
-        self.is_generating = False
-        if self.proc and self.proc.poll() is None:
-            try:
-                self.proc.terminate()
-            except Exception:
-                pass
-        self.proc = None
-
-        if self.channel and self.channel.get_busy():
-            try:
-                self.channel.stop()
-            except Exception:
-                pass
-
-        if pygame.mixer.get_init():
-            try:
-                if pygame.mixer.music.get_busy():
-                    pygame.mixer.music.stop()
-            except Exception:
-                pass
-
-    def is_busy(self):
-        if self.is_generating:
-            return True
-        if self.proc and self.proc.poll() is None:
-            return True
-        if self.channel and self.channel.get_busy():
-            return True
-        if pygame.mixer.get_init():
-            try:
-                if pygame.mixer.music.get_busy():
-                    return True
-            except Exception:
-                pass
-        return False
-
-    def _play_mp3(self, mp3_path):
-        """Plays an MP3 file reliably across macOS and Raspberry Pi Linux."""
-        if not os.path.exists(mp3_path) or os.path.getsize(mp3_path) == 0:
-            return False
-
-        # 1. Prefer native CLI media player (afplay on Mac, mpg123/ffplay/mpv/vlc on Pi)
-        if self.cli_player:
-            try:
-                self.proc = subprocess.Popen(
-                    self.cli_player + [mp3_path],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL
-                )
-                return True
-            except Exception:
-                pass
-
-        # 2. Fallback to pygame.mixer.music (streams MP3s cleanly on Linux)
-        if pygame.mixer.get_init():
-            try:
-                pygame.mixer.music.load(mp3_path)
-                pygame.mixer.music.play()
-                return True
-            except Exception:
-                pass
-
-            # 3. Last-resort Sound object
-            try:
-                snd = pygame.mixer.Sound(mp3_path)
-                self.channel = snd.play()
-                return True
-            except Exception:
-                pass
-
-        return False
-
-    def speak(self, text, lang="en"):
-        self.stop()
-        if not text:
-            return
-
-        # Use slower speech pace for French immersion clarity
-        use_slow = (lang == "fr")
-        speed_tag = "slow" if use_slow else "norm"
-        digest = hashlib.md5(f"{lang}:{speed_tag}:{text}".encode("utf-8")).hexdigest()
-        mp3_path = os.path.join(self.cache_dir, f"{lang}_{speed_tag}_{digest}.mp3")
-
-        # 1. If already cached in voice_cache/, play immediately!
-        if os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 0:
-            if self._play_mp3(mp3_path):
-                return
-
-        # 2. If not cached yet, generate via gTTS in a background thread
-        if HAS_GTTS:
-            self.is_generating = True
-            def _generate_and_play():
-                try:
-                    tts = gTTS(text=text, lang=lang, slow=use_slow)
-                    tts.save(mp3_path)
-                    if self.is_generating:
-                        self._play_mp3(mp3_path)
-                except Exception as e:
-                    print(f"gTTS warning: {e}")
-                finally:
-                    self.is_generating = False
-
-            threading.Thread(target=_generate_and_play, daemon=True).start()
-            return
-
-        # 3. Fallback on macOS only (espeak-ng on Linux is intentionally disabled!)
-        if sys.platform == "darwin":
-            voice = "Thomas" if lang == "fr" else "Samantha"
-            rate = "130" if lang == "fr" else "150"
-            self.proc = subprocess.Popen(["say", "-v", voice, "-r", rate, text])
-
-
-# ==============================================================================
-# HIGH SCORE LEADERBOARD HELPERS
-# ==============================================================================
-
+# -------------------------------------------------------------
+# HIGH SCORE LEADERBOARD HELPERS (WEB localStorage + DESKTOP $HOME)
+# -------------------------------------------------------------
 def get_high_scores_path():
-    # 1. Android (Buildozer / python-for-android writable app storage)
     if "ANDROID_PRIVATE" in os.environ:
-        base_dir = os.environ["ANDROID_PRIVATE"]
-        return os.path.join(base_dir, "high_scores.txt")
-
-    # 2. Desktop / iOS ($HOME or XDG_DATA_HOME)
+        return os.path.join(os.environ["ANDROID_PRIVATE"], "high_scores.txt")
     home_dir = os.path.expanduser("~")
     if os.access(home_dir, os.W_OK):
         return os.path.join(home_dir, ".pippa_retrogame_highscores.txt")
-
-    # 3. Ultimate fallback (system temp directory if everything else is read-only)
     return os.path.join(tempfile.gettempdir(), ".pippa_retrogame_highscores.txt")
 
 
 def load_high_scores():
+    if IS_WEB:
+        try:
+            from platform import window
+            raw = window.localStorage.getItem("pippa_high_scores")
+            if raw:
+                data = json.loads(raw)
+                return sorted(data, key=lambda x: x[1], reverse=True)[:10]
+        except Exception:
+            return []
+        return []
+
     path = get_high_scores_path()
     scores = []
     if os.path.exists(path):
         try:
             with open(path, "r", encoding="utf-8") as f:
                 for line in f:
-                    parts = line.strip().split("|")
+                    parts = line.strip().split(",")
                     if len(parts) == 2:
-                        scores.append((parts[0].strip(), int(parts[1].strip())))
+                        scores.append((parts[0], int(parts[1])))
         except Exception:
             pass
     scores.sort(key=lambda x: x[1], reverse=True)
     return scores[:10]
 
+
 def save_high_score(name, score):
-    if not name or score <= 0:
+    if score <= 0:
         return
+    clean_name = (name or "PLAYER").strip().replace(",", "")[:12] or "PLAYER"
     scores = load_high_scores()
-    scores.append((name[:12], int(score)))
+    scores.append((clean_name, int(score)))
     scores.sort(key=lambda x: x[1], reverse=True)
     scores = scores[:10]
+
+    if IS_WEB:
+        try:
+            from platform import window
+            window.localStorage.setItem("pippa_high_scores", json.dumps(scores))
+        except Exception:
+            pass
+        return
+
     path = get_high_scores_path()
     try:
         with open(path, "w", encoding="utf-8") as f:
-            for n, s in scores:
-                f.write(f"{n}|{s}\n")
+            for pname, pscore in scores:
+                f.write(f"{pname},{pscore}\n")
     except Exception as e:
-        print(f"Warning: Could not save high score: {e}")
+        print(f"Could not save high scores: {e}")
 
 
-# ==============================================================================
-# SCENE 0A: RETRO TITLE SPLASH SCREEN
-# ==============================================================================
+# -------------------------------------------------------------
+# RETRO SOUND SYNTHESIZER
+# -------------------------------------------------------------
+class SoundFX:
+    def __init__(self):
+        self.enabled = False
+        try:
+            if not pygame.mixer.get_init():
+                pygame.mixer.init(frequency=22050, size=-16, channels=1, buffer=512)
+            self.sfx_channel = pygame.mixer.Channel(0)
+            self.sample_rate = pygame.mixer.get_init()[0]
+            self.gem_sound = self._make_gem_sound()
+            self.success_sound = self._make_success_sound()
+            self.buzz_sound = self._make_buzz_sound()
+            self.level_sound = self._make_level_up_sound()
+            self.jump_sound = self._make_jump_sound()
+            self.spring_sound = self._make_spring_sound()
+            self.enabled = True
+        except Exception as e:
+            print(f"Audio notice: {e}")
+
+    def _tone(self, freq, duration_s, volume=0.25):
+        num_samples = int(self.sample_rate * duration_s)
+        is_stereo = (pygame.mixer.get_init()[2] == 2)
+        buf = array.array("h")
+        for i in range(num_samples):
+            t = i / self.sample_rate
+            decay = max(0.0, 1.0 - (i / max(1, num_samples)))
+            val = int(32767 * volume * decay * math.sin(2 * math.pi * freq * t))
+            buf.append(val)
+            if is_stereo:
+                buf.append(val)
+        return buf
+
+    def _make_gem_sound(self):
+        b1 = self._tone(987, 0.05, 0.20)
+        b2 = self._tone(1318, 0.12, 0.25)
+        b1.extend(b2)
+        return pygame.mixer.Sound(buffer=b1.tobytes())
+
+    def _make_success_sound(self):
+        notes = [523, 659, 784, 1046]
+        comb = array.array("h")
+        for idx, freq in enumerate(notes):
+            dur = 0.07 if idx < 3 else 0.25
+            comb.extend(self._tone(freq, dur, 0.25))
+        return pygame.mixer.Sound(buffer=comb.tobytes())
+
+    def _make_buzz_sound(self):
+        return pygame.mixer.Sound(buffer=self._tone(140, 0.18, 0.25).tobytes())
+
+    def _make_level_up_sound(self):
+        fanfare = [523, 784, 1046, 1318, 1568]
+        comb = array.array("h")
+        for idx, freq in enumerate(fanfare):
+            dur = 0.08 if idx < 4 else 0.40
+            comb.extend(self._tone(freq, dur, 0.28))
+        return pygame.mixer.Sound(buffer=comb.tobytes())
+
+    def _make_jump_sound(self):
+        comb = array.array("h")
+        for freq in (330, 440, 587):
+            comb.extend(self._tone(freq, 0.035, 0.18))
+        return pygame.mixer.Sound(buffer=comb.tobytes())
+
+    def _make_spring_sound(self):
+        comb = array.array("h")
+        for freq in (280, 420, 630, 880):
+            comb.extend(self._tone(freq, 0.04, 0.22))
+        return pygame.mixer.Sound(buffer=comb.tobytes())
+
+    def play_gem(self):
+        if self.enabled:
+            self.sfx_channel.play(self.gem_sound)
+
+    def play_success(self):
+        if self.enabled:
+            self.sfx_channel.play(self.success_sound)
+
+    def play_buzz(self):
+        if self.enabled:
+            self.sfx_channel.play(self.buzz_sound)
+
+    def play_level_up(self):
+        if self.enabled:
+            self.sfx_channel.play(self.level_sound)
+
+    def play_jump(self):
+        if self.enabled:
+            self.sfx_channel.play(self.jump_sound)
+
+    def play_spring(self):
+        if self.enabled:
+            self.sfx_channel.play(self.spring_sound)
+
+
+# -------------------------------------------------------------
+# WEB-SAFE & OFFLINE CACHED SPEECH ENGINE
+# -------------------------------------------------------------
+class SmartSpeechEngine:
+    def __init__(self):
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        self.cache_dir = os.path.join(base_dir, "voice_cache")
+        if not IS_WEB:
+            os.makedirs(self.cache_dir, exist_ok=True)
+
+        self.voice_channel = pygame.mixer.Channel(1) if pygame.mixer.get_init() else None
+        self._web_sound = None
+        self.is_downloading = False
+        self.fallback_proc = None
+        self.gtts_cls = None
+
+        if not IS_WEB:
+            try:
+                self.gtts_cls = importlib.import_module("gtts").gTTS
+            except Exception:
+                self.gtts_cls = None
+
+    def is_busy(self):
+        ch_busy = self.voice_channel.get_busy() if self.voice_channel else False
+        proc_busy = (self.fallback_proc is not None and self.fallback_proc.poll() is None)
+        return self.is_downloading or ch_busy or proc_busy
+
+    def stop(self):
+        self.is_downloading = False
+        if self._web_sound:
+            try:
+                self._web_sound.stop()
+            except Exception:
+                pass
+            self._web_sound = None
+        if self.voice_channel and self.voice_channel.get_busy():
+            self.voice_channel.stop()
+        if not IS_WEB and self.fallback_proc and self.fallback_proc.poll() is None:
+            try:
+                self.fallback_proc.terminate()
+            except Exception:
+                pass
+            self.fallback_proc = None
+
+    def _candidate_paths(self, text, lang, ext):
+        use_slow = (lang == "fr")
+        speed_tag = "slow" if use_slow else "norm"
+        d_new = hashlib.md5(f"{lang}:{speed_tag}:{text}".encode("utf-8")).hexdigest()
+        d_old = hashlib.md5(f"{lang}_{text}".encode("utf-8")).hexdigest()
+        d_slow_old = hashlib.md5(f"{lang}_slow_{text}".encode("utf-8")).hexdigest()
+        return [
+            os.path.join(self.cache_dir, f"{lang}_{speed_tag}_{d_new}.{ext}"),
+            os.path.join(self.cache_dir, f"{lang}_{d_slow_old}.{ext}"),
+            os.path.join(self.cache_dir, f"{lang}_{d_old}.{ext}"),
+        ]
+
+    def speak(self, text, lang="en"):
+        if not text:
+            return
+        self.stop()
+
+        # 1. WebAssembly / pygbag branch: play pre-converted .ogg, fallback to natural browser TTS
+        if IS_WEB:
+            for ogg_path in self._candidate_paths(text, lang, "ogg"):
+                if os.path.exists(ogg_path):
+                    try:
+                        self._web_sound = pygame.mixer.Sound(ogg_path)
+                        if self.voice_channel:
+                            self.voice_channel.play(self._web_sound)
+                        else:
+                            self._web_sound.play()
+                        return
+                    except Exception as e:
+                        print(f"[WEB AUDIO] OGG playback failed ({ogg_path}): {e}")
+
+            try:
+                from platform import window
+                js_lang = "fr-FR" if lang == "fr" else "en-US"
+                rate = 0.92 if lang == "fr" else 0.98
+                prefs = (
+                    ["Google français", "Thomas", "Audrey", "Aurélie"]
+                    if lang == "fr"
+                    else ["Google US English", "Samantha", "Daniel", "Karen"]
+                )
+                window.eval(
+                    f"if (window.speechSynthesis) {{"
+                    f"  window.speechSynthesis.cancel();"
+                    f"  var u = new SpeechSynthesisUtterance({json.dumps(text)});"
+                    f"  u.lang = '{js_lang}'; u.rate = {rate};"
+                    f"  var vs = window.speechSynthesis.getVoices() || [];"
+                    f"  var prefs = {json.dumps(prefs)};"
+                    f"  var picked = null;"
+                    f"  for (var i = 0; i < prefs.length && !picked; i++) {{"
+                    f"    picked = vs.find(v => v.name && v.name.indexOf(prefs[i]) !== -1);"
+                    f"  }}"
+                    f"  if (!picked) picked = vs.find(v => v.lang === '{js_lang}' && !v.localService) || vs.find(v => v.lang === '{js_lang}');"
+                    f"  if (picked) u.voice = picked;"
+                    f"  window.speechSynthesis.speak(u);"
+                    f"}}"
+                )
+            except Exception as e:
+                print(f"[WEB AUDIO] Web Speech fallback error: {e}")
+            return
+
+        # 2. Desktop branch: try cached .ogg first, then cached .mp3
+        for ext in ("ogg", "mp3"):
+            for path in self._candidate_paths(text, lang, ext):
+                if os.path.exists(path) and os.path.getsize(path) > 0:
+                    if self._play_file(path):
+                        return
+
+        # 3. Desktop live gTTS download & cache
+        if self.gtts_cls is not None:
+            target_mp3 = self._candidate_paths(text, lang, "mp3")[0]
+            self.is_downloading = True
+
+            def _download_and_play():
+                try:
+                    tts = self.gtts_cls(text=text, lang=lang, slow=(lang == "fr"))
+                    tts.save(target_mp3)
+                    if self.is_downloading:
+                        if not self._play_file(target_mp3):
+                            self._system_fallback(text, lang)
+                except Exception:
+                    self._system_fallback(text, lang)
+                finally:
+                    self.is_downloading = False
+
+            threading.Thread(target=_download_and_play, daemon=True).start()
+        else:
+            self._system_fallback(text, lang)
+
+    def _play_file(self, filepath):
+        try:
+            sound = pygame.mixer.Sound(filepath)
+            if self.voice_channel:
+                self.voice_channel.play(sound)
+            else:
+                sound.play()
+            return True
+        except Exception:
+            return False
+
+    def _system_fallback(self, text, lang):
+        if IS_WEB:
+            return
+        try:
+            if shutil.which("say"):
+                rate = "130" if lang == "fr" else "155"
+                self.fallback_proc = subprocess.Popen(["say", "-r", rate, text])
+            elif shutil.which("espeak-ng"):
+                voice = "fr" if lang == "fr" else "en"
+                speed = "120" if lang == "fr" else "150"
+                self.fallback_proc = subprocess.Popen(["espeak-ng", f"-v{voice}", "-s", speed, text])
+            elif shutil.which("espeak"):
+                voice = "fr" if lang == "fr" else "en"
+                speed = "120" if lang == "fr" else "150"
+                self.fallback_proc = subprocess.Popen(["espeak", f"-v{voice}", "-s", speed, text])
+        except Exception:
+            pass
+
+
+# -------------------------------------------------------------
+# SCENE: START / TITLE SCREEN (TOUCH + KEYBOARD + GAMEPAD)
+# -------------------------------------------------------------
 class StartScene:
     def __init__(self, director):
         self.director = director
-        self.blink_timer = 0
-        self.show_prompt = True
-
+        self.pulse = 0
+        self.bg_image = None
         base_dir = os.path.dirname(os.path.abspath(__file__))
-        title_img_path = os.path.join(base_dir, "assets", "title_screen.png")
-
-        if os.path.exists(title_img_path):
+        title_path = os.path.join(base_dir, "assets", "title_screen.png")
+        if os.path.exists(title_path):
             try:
-                loaded_img = pygame.image.load(title_img_path)
-                if pygame.display.get_surface() is not None:
-                    loaded_img = loaded_img.convert_alpha()
-                self.title_image = pygame.transform.smoothscale(loaded_img, (WIDTH, HEIGHT))
-            except Exception as e:
-                print(f"Warning: Could not load title graphic: {e}")
-                self.title_image = None
-        else:
-            self.title_image = None
+                img = pygame.image.load(title_path).convert()
+                self.bg_image = pygame.transform.scale(img, (WIDTH, HEIGHT))
+            except Exception:
+                self.bg_image = None
 
     def handle_event(self, event):
-        if (event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 6, 7)) or \
-           (event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER)):
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self.director.sfx.play_gem()
-            self.director.active_scene = ModeSelectScene(self.director)
+            self.director.start_game()
+        elif event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.director.sfx.play_gem()
+            self.director.start_game()
+        elif event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 7, 9):
+            self.director.sfx.play_gem()
+            self.director.start_game()
 
     def update(self):
-        self.blink_timer += 1
-        if self.blink_timer % 30 == 0:
-            self.show_prompt = not self.show_prompt
+        self.pulse += 1
 
     def draw(self, surface):
-        if self.title_image:
-            surface.blit(self.title_image, (0, 0))
+        if self.bg_image:
+            surface.blit(self.bg_image, (0, 0))
         else:
-            surface.fill((15, 15, 25))
-            title_txt = FONT_BIG.render("PIPPA'S SCHOOL QUEST", True, COLOR_ACCENT)
-            sub_txt = FONT_MED.render("Bilingual Math & French Adventure", True, (59, 130, 246))
-            surface.blit(title_txt, title_txt.get_rect(center=(WIDTH // 2, HEIGHT // 3)))
-            surface.blit(sub_txt, sub_txt.get_rect(center=(WIDTH // 2, HEIGHT // 3 + 60)))
+            surface.fill(BG_COLOR)
+            title = FONT_BIG.render("PIPPA'S SCHOOL QUEST", True, COLOR_ACCENT)
+            surface.blit(title, title.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 60)))
 
-            sprite_rect = self.director.math_player_sprite.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 30))
-            surface.blit(self.director.math_player_sprite, sprite_rect)
-
-        if self.show_prompt:
-            prompt_surf = FONT_MED.render("PRESS START OR SPACE", True, COLOR_TEXT_LIT)
-            bg_rect = prompt_surf.get_rect(center=(WIDTH // 2, HEIGHT - 55)).inflate(28, 14)
-            pygame.draw.rect(surface, (15, 18, 28), bg_rect, border_radius=8)
-            pygame.draw.rect(surface, COLOR_ACCENT, bg_rect, width=2, border_radius=8)
-            surface.blit(prompt_surf, prompt_surf.get_rect(center=(WIDTH // 2, HEIGHT - 55)))
+        if (self.pulse // 25) % 2 == 0:
+            banner = pygame.Rect(WIDTH // 2 - 230, HEIGHT - 95, 460, 56)
+            pygame.draw.rect(surface, (18, 20, 30), banner, border_radius=12)
+            pygame.draw.rect(surface, COLOR_ACCENT, banner, width=3, border_radius=12)
+            prompt = FONT_MED.render("TAP SCREEN or PRESS START", True, COLOR_ACCENT)
+            surface.blit(prompt, prompt.get_rect(center=banner.center))
 
 
-# ==============================================================================
-# SCENE 0B: MODE SELECT & TOP 10 HIGH SCORES LEADERBOARD
-# ==============================================================================
+# -------------------------------------------------------------
+# SCENE: MODE SELECT + TOP 10 LEADERBOARD
+# -------------------------------------------------------------
 class ModeSelectScene:
     def __init__(self, director):
         self.director = director
-        self.director.is_practice_mode = False
-        self.selected_idx = 0
         self.options = [
-            "1. Play Game (Campaign)",
-            "2. Practice a Scene (Atelier)"
+            {"key": "campaign", "title": "PLAY GAME", "sub": "Campaign & High Scores"},
+            {"key": "practice", "title": "PRACTICE A SCENE", "sub": "Atelier / Free Practice"},
         ]
+        self.selected_idx = 0
+        self.stick_cooldown = 15
         self.high_scores = load_high_scores()
-        self.stick_cooldown = 0
-
-    def handle_event(self, event):
-        if event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_UP, pygame.K_w):
-                self.selected_idx = (self.selected_idx - 1) % len(self.options)
-                self.director.sfx.play_gem()
-            elif event.key in (pygame.K_DOWN, pygame.K_s):
-                self.selected_idx = (self.selected_idx + 1) % len(self.options)
-                self.director.sfx.play_gem()
-            elif event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
-                self._confirm()
-        elif event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 6, 7):
-            self._confirm()
-        elif event.type == pygame.JOYHATMOTION:
-            _, hy = event.value
-            if hy != 0:
-                self.selected_idx = (self.selected_idx - hy) % len(self.options)
-                self.director.sfx.play_gem()
+        self.card_rects = [
+            pygame.Rect(60, 180, 380, 120),
+            pygame.Rect(60, 330, 380, 120),
+        ]
 
     def _confirm(self):
+        choice = self.options[self.selected_idx]["key"]
         self.director.sfx.play_gem()
-        if self.selected_idx == 0:
-            self.director.is_practice_mode = False
+        if choice == "campaign":
+            self.director.practice_mode = False
             self.director.active_scene = NameEntryScene(self.director)
         else:
-            self.director.is_practice_mode = True
+            self.director.practice_mode = True
             self.director.active_scene = PracticeSelectScene(self.director)
+
+    def handle_event(self, event):
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for idx, rect in enumerate(self.card_rects):
+                if rect.collidepoint(event.pos):
+                    self.selected_idx = idx
+                    self._confirm()
+                    return
+        elif event.type == pygame.KEYDOWN:
+            if event.key in (pygame.K_UP, pygame.K_w, pygame.K_DOWN, pygame.K_s):
+                self.selected_idx = (self.selected_idx + 1) % len(self.options)
+                self.director.sfx.play_gem()
+                self.stick_cooldown = 15
+            elif event.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
+                self._confirm()
+        elif event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 7):
+            self._confirm()
+        elif event.type == pygame.JOYHATMOTION and event.value[1] != 0:
+            self.selected_idx = (self.selected_idx + 1) % len(self.options)
+            self.director.sfx.play_gem()
+            self.stick_cooldown = 15
 
     def update(self):
         if self.stick_cooldown > 0:
@@ -467,124 +496,193 @@ class ModeSelectScene:
             return
         vy = self.director.get_stick_vertical()
         if abs(vy) > 0.5:
-            self.selected_idx = (self.selected_idx + (1 if vy > 0 else -1)) % len(self.options)
+            self.selected_idx = (self.selected_idx + 1) % len(self.options)
             self.director.sfx.play_gem()
             self.stick_cooldown = 15
 
     def draw(self, surface):
         surface.fill(BG_COLOR)
+        hdr = FONT_BIG.render("MAIN MENU", True, COLOR_ACCENT)
+        surface.blit(hdr, hdr.get_rect(center=(WIDTH // 2, 75)))
 
-        title = FONT_BIG.render("CHOOSE MODE", True, COLOR_ACCENT)
-        surface.blit(title, title.get_rect(center=(WIDTH // 2, 70)))
+        # Mode Cards (Left)
+        for idx, opt in enumerate(self.options):
+            rect = self.card_rects[idx]
+            is_sel = (idx == self.selected_idx)
+            pygame.draw.rect(surface, COLOR_CARD_SEL if is_sel else COLOR_CARD, rect, border_radius=12)
+            pygame.draw.rect(surface, COLOR_ACCENT if is_sel else COLOR_WALL, rect, width=3, border_radius=12)
+            t1 = FONT_MED.render(opt["title"], True, COLOR_ACCENT if is_sel else COLOR_TEXT_LIT)
+            t2 = FONT_SMALL.render(opt["sub"], True, COLOR_TEXT_DIM)
+            surface.blit(t1, (rect.x + 24, rect.y + 24))
+            surface.blit(t2, (rect.x + 24, rect.y + 72))
 
-        # Left Panel: Mode Selection
-        for i, label in enumerate(self.options):
-            rect = pygame.Rect(50, 190 + i * 110, 420, 80)
-            active = (i == self.selected_idx)
-            bg = (45, 58, 95) if active else (32, 36, 50)
-            border = COLOR_ACCENT if active else COLOR_WALL_BORDER
-            pygame.draw.rect(surface, bg, rect, border_radius=12)
-            pygame.draw.rect(surface, border, rect, width=4 if active else 2, border_radius=12)
-
-            txt = FONT_MED.render(label, True, COLOR_TEXT_LIT if active else COLOR_TEXT_DIM)
-            surface.blit(txt, txt.get_rect(center=rect.center))
-
-        hint = FONT_SMALL.render("Use Up/Down & Press SPACE or (A) to Select", True, COLOR_TEXT_DIM)
-        surface.blit(hint, (65, 450))
-
-        # Right Panel: Top 10 Leaderboard
-        board_rect = pygame.Rect(510, 140, 345, 440)
-        pygame.draw.rect(surface, (30, 34, 48), board_rect, border_radius=12)
-        pygame.draw.rect(surface, COLOR_TARGET, board_rect, width=2, border_radius=12)
-
-        b_title = FONT_MED.render("TOP 10 HEROES", True, COLOR_ACCENT)
-        surface.blit(b_title, b_title.get_rect(center=(board_rect.centerx, board_rect.y + 32)))
+        # High Score Leaderboard (Right)
+        lb_rect = pygame.Rect(480, 150, 360, 420)
+        pygame.draw.rect(surface, COLOR_CARD, lb_rect, border_radius=12)
+        pygame.draw.rect(surface, COLOR_TARGET, lb_rect, width=2, border_radius=12)
+        lb_title = FONT_MED.render("TOP 10 SCORES", True, COLOR_TARGET)
+        surface.blit(lb_title, lb_title.get_rect(center=(lb_rect.centerx, lb_rect.y + 30)))
 
         if not self.high_scores:
-            empty_txt = FONT_SMALL.render("No high scores yet! Be the first!", True, COLOR_TEXT_DIM)
-            surface.blit(empty_txt, empty_txt.get_rect(center=board_rect.center))
+            empty = FONT_SMALL.render("No scores yet — play a game!", True, COLOR_TEXT_DIM)
+            surface.blit(empty, empty.get_rect(center=lb_rect.center))
         else:
-            for idx, (p_name, p_score) in enumerate(self.high_scores):
-                y = board_rect.y + 72 + idx * 35
-                rank_col = COLOR_ACCENT if idx < 3 else COLOR_TEXT_LIT
-                r_surf = FONT_SMALL.render(f"{idx+1:2d}. {p_name}", True, rank_col)
-                s_surf = FONT_SMALL.render(f"{p_score} pts", True, COLOR_SUCCESS)
-                surface.blit(r_surf, (board_rect.x + 24, y))
-                surface.blit(s_surf, (board_rect.right - s_surf.get_width() - 24, y))
+            for i, (pname, pscore) in enumerate(self.high_scores):
+                y = lb_rect.y + 68 + i * 33
+                row_txt = FONT_SMALL.render(f"{i+1:2d}. {pname:<12} {pscore:05d}", True, COLOR_TEXT_LIT)
+                surface.blit(row_txt, (lb_rect.x + 26, y))
 
 
-# ==============================================================================
-# SCENE 0C: ARCADE PLAYER NAME ENTRY
-# ==============================================================================
+# -------------------------------------------------------------
+# SCENE: ARCADE NAME ENTRY (KEYBOARD + TABLET QUICK-TAP KEYS)
+# -------------------------------------------------------------
 class NameEntryScene:
     def __init__(self, director):
         self.director = director
-        self.name_str = director.player_name if director.player_name != "Player" else "Pippa"
+        self.name = self.director.player_name or "PIPPA"
+        self.presets = ["PIPPA", "MARRYO", "GUEST"]
+        self.preset_rects = [
+            pygame.Rect(180 + i * 190, 250, 160, 46) for i in range(len(self.presets))
+        ]
+        self.keys_layout = [
+            "ABCDEFGHIJ",
+            "KLMNOPQRST",
+            "UVWXYZ",
+        ]
+        self.key_rects = []
+        for r_idx, row in enumerate(self.keys_layout):
+            start_x = (WIDTH - len(row) * 62) // 2
+            y = 325 + r_idx * 58
+            for c_idx, ch in enumerate(row):
+                self.key_rects.append((ch, pygame.Rect(start_x + c_idx * 62, y, 54, 48)))
+
+        self.del_rect = pygame.Rect(210, 515, 200, 54)
+        self.ok_rect = pygame.Rect(450, 515, 240, 54)
+
+    def _confirm(self):
+        self.director.player_name = self.name.strip() or "PIPPA"
+        self.director.sfx.play_gem()
+        self.director.active_scene = CharacterSelectScene(self.director)
 
     def handle_event(self, event):
-        if event.type == pygame.KEYDOWN:
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            pos = event.pos
+            for preset, rect in zip(self.presets, self.preset_rects):
+                if rect.collidepoint(pos):
+                    self.name = preset
+                    self.director.sfx.play_gem()
+                    return
+            for ch, rect in self.key_rects:
+                if rect.collidepoint(pos) and len(self.name) < 10:
+                    self.name += ch
+                    self.director.sfx.play_gem()
+                    return
+            if self.del_rect.collidepoint(pos):
+                self.name = self.name[:-1]
+                self.director.sfx.play_buzz()
+                return
+            if self.ok_rect.collidepoint(pos):
+                self._confirm()
+                return
+
+        elif event.type == pygame.KEYDOWN:
             if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 self._confirm()
             elif event.key == pygame.K_BACKSPACE:
-                self.name_str = self.name_str[:-1]
-                self.director.sfx.play_gem()
+                self.name = self.name[:-1]
             elif event.key == pygame.K_ESCAPE:
-                self.director.active_scene = ModeSelectScene(self.director)
-            else:
-                ch = event.unicode
-                if ch and ch.isprintable() and ch != "|" and len(self.name_str) < 12:
-                    self.name_str += ch
-                    self.director.sfx.play_gem()
-        elif event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 6, 7):
+                self.director.return_to_menu()
+            elif event.unicode and event.unicode.isalnum() and len(self.name) < 10:
+                self.name += event.unicode.upper()
+        elif event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 7):
             self._confirm()
-
-    def _confirm(self):
-        clean_name = self.name_str.strip() or "Pippa"
-        self.director.player_name = clean_name
-        self.director.sfx.play_gem()
-        self.director.active_scene = CharacterSelectScene(self.director)
 
     def update(self):
         pass
 
     def draw(self, surface):
         surface.fill(BG_COLOR)
-        t_surf = FONT_BIG.render("ENTER YOUR NAME", True, COLOR_ACCENT)
-        surface.blit(t_surf, t_surf.get_rect(center=(WIDTH // 2, 160)))
+        hdr = FONT_BIG.render("ENTER YOUR NAME", True, COLOR_ACCENT)
+        surface.blit(hdr, hdr.get_rect(center=(WIDTH // 2, 70)))
 
-        box = pygame.Rect(250, 260, 400, 80)
-        pygame.draw.rect(surface, (35, 42, 60), box, border_radius=12)
+        # Name Box
+        box = pygame.Rect(WIDTH // 2 - 200, 130, 400, 80)
+        pygame.draw.rect(surface, COLOR_CARD_SEL, box, border_radius=12)
         pygame.draw.rect(surface, COLOR_ACCENT, box, width=3, border_radius=12)
+        txt = FONT_BIG.render(self.name + "_", True, COLOR_TEXT_LIT)
+        surface.blit(txt, txt.get_rect(center=box.center))
 
-        n_surf = FONT_BIG.render(self.name_str + "_", True, COLOR_TEXT_LIT)
-        surface.blit(n_surf, n_surf.get_rect(center=box.center))
+        # Quick Presets
+        for preset, rect in zip(self.presets, self.preset_rects):
+            pygame.draw.rect(surface, COLOR_CARD, rect, border_radius=8)
+            pygame.draw.rect(surface, COLOR_TARGET, rect, width=2, border_radius=8)
+            p_txt = FONT_SMALL.render(preset, True, COLOR_TEXT_LIT)
+            surface.blit(p_txt, p_txt.get_rect(center=rect.center))
 
-        sub = FONT_MED.render("Type with Keyboard & Press ENTER or (A) to Continue", True, COLOR_TEXT_DIM)
-        surface.blit(sub, sub.get_rect(center=(WIDTH // 2, 420)))
+        # On-screen A-Z keys
+        for ch, rect in self.key_rects:
+            pygame.draw.rect(surface, COLOR_CARD, rect, border_radius=8)
+            pygame.draw.rect(surface, COLOR_WALL, rect, width=2, border_radius=8)
+            c_txt = FONT_MED.render(ch, True, COLOR_TEXT_LIT)
+            surface.blit(c_txt, c_txt.get_rect(center=rect.center))
+
+        # DEL & START buttons
+        pygame.draw.rect(surface, COLOR_FEEDBACK, self.del_rect, border_radius=10)
+        del_surf = FONT_MED.render("DELETE", True, COLOR_TEXT_LIT)
+        surface.blit(del_surf, del_surf.get_rect(center=self.del_rect.center))
+
+        pygame.draw.rect(surface, COLOR_SUCCESS, self.ok_rect, border_radius=10)
+        ok_surf = FONT_MED.render("CONTINUE ->", True, COLOR_TEXT_LIT)
+        surface.blit(ok_surf, ok_surf.get_rect(center=self.ok_rect.center))
 
 
-# ==============================================================================
-# SCENE 0D: PRACTICE SCENE SELECTOR (WITH EN / FR LANGUAGE TOGGLE)
-# ==============================================================================
+# -------------------------------------------------------------
+# SCENE: PRACTICE MODE SELECTOR (TOUCH + KEYBOARD + GAMEPAD)
+# -------------------------------------------------------------
 class PracticeSelectScene:
     def __init__(self, director):
         self.director = director
-        self.selected_idx = 0
-        self.practice_lang = getattr(director, "practice_lang", "fr")
-        self.stick_cooldown = 0
-
+        self.practice_lang = director.practice_lang
         self.options = [
-            {"key": "addition", "title": "1. Column Addition with Carrying", "bilingual": True},
-            {"key": "compare_op", "title": "2. Comparison Operators (<, =, >)", "bilingual": True},
-            {"key": "compare_num", "title": "3. Number Comparison Levers", "bilingual": True},
-            {"key": "french", "title": "4. French Sight Words (Context)", "bilingual": False},
-            {"key": "french_spelling", "title": "5. La Fabrique des Mots (Spelling)", "bilingual": False},
-            {"key": "french_sentence", "title": "6. Le Train des Phrases (Word Order)", "bilingual": False},
+            {"key": "addition", "label": "Column Addition with Carryover"},
+            {"key": "compare", "label": "Number Comparison (<, =, >)"},
+            {"key": "french_words", "label": "French Sight Words (Mots)"},
+            {"key": "french_spelling", "label": "French Spelling (Dictée)"},
+            {"key": "french_sentence", "label": "French Sentence Train (Phrases)"},
         ]
+        self.selected_idx = 0
+        self.stick_cooldown = 15
+        self.card_rects = [
+            pygame.Rect(140, 175 + i * 74, 620, 60) for i in range(len(self.options))
+        ]
+        self.lang_rect = pygame.Rect(WIDTH // 2 - 160, 105, 320, 44)
+        self.back_rect = pygame.Rect(30, 25, 130, 40)
+
+    def _confirm(self):
+        self.director.practice_lang = self.practice_lang
+        self.director.pending_practice_key = self.options[self.selected_idx]["key"]
+        self.director.sfx.play_gem()
+        self.director.active_scene = CharacterSelectScene(self.director)
 
     def handle_event(self, event):
-        if event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_UP, pygame.K_w):
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.back_rect.collidepoint(event.pos):
+                self.director.return_to_menu()
+                return
+            if self.lang_rect.collidepoint(event.pos):
+                self.practice_lang = "fr" if self.practice_lang == "en" else "en"
+                self.director.practice_lang = self.practice_lang
+                self.director.sfx.play_gem()
+                return
+            for idx, rect in enumerate(self.card_rects):
+                if rect.collidepoint(event.pos):
+                    self.selected_idx = idx
+                    self._confirm()
+                    return
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                self.director.return_to_menu()
+            elif event.key in (pygame.K_UP, pygame.K_w):
                 self.selected_idx = (self.selected_idx - 1) % len(self.options)
                 self.director.sfx.play_gem()
                 self.stick_cooldown = 15
@@ -592,20 +690,15 @@ class PracticeSelectScene:
                 self.selected_idx = (self.selected_idx + 1) % len(self.options)
                 self.director.sfx.play_gem()
                 self.stick_cooldown = 15
-            elif event.key in (pygame.K_LEFT, pygame.K_a, pygame.K_RIGHT, pygame.K_d):
+            elif event.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_a, pygame.K_d):
                 self.practice_lang = "fr" if self.practice_lang == "en" else "en"
                 self.director.practice_lang = self.practice_lang
                 self.director.sfx.play_gem()
                 self.stick_cooldown = 15
-            elif event.key in (pygame.K_ESCAPE, pygame.K_q):
-                self.director.active_scene = ModeSelectScene(self.director)
-            elif event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+            elif event.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
                 self._confirm()
-        elif event.type == pygame.JOYBUTTONDOWN:
-            if event.button in (0, 1, 6, 7):
-                self._confirm()
-            elif event.button in (2, 3, 8):
-                self.director.active_scene = ModeSelectScene(self.director)
+        elif event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 7):
+            self._confirm()
         elif event.type == pygame.JOYHATMOTION:
             hx, hy = event.value
             if hy != 0:
@@ -622,64 +715,84 @@ class PracticeSelectScene:
         if self.stick_cooldown > 0:
             self.stick_cooldown -= 1
             return
-        # Only poll the analog controller stick in update() so keyboard presses aren't double-counted
         vy = self.director.get_stick_vertical()
+        hx = self.director.get_stick_horizontal()
         if abs(vy) > 0.5:
             self.selected_idx = (self.selected_idx + (1 if vy > 0 else -1)) % len(self.options)
             self.director.sfx.play_gem()
             self.stick_cooldown = 15
-
-    def _confirm(self):
-        self.director.practice_lang = self.practice_lang
-        self.director.pending_practice_key = self.options[self.selected_idx]["key"]
-        self.director.sfx.play_gem()
-        self.director.active_scene = CharacterSelectScene(self.director)
+        elif abs(hx) > 0.5:
+            self.practice_lang = "fr" if self.practice_lang == "en" else "en"
+            self.director.practice_lang = self.practice_lang
+            self.director.sfx.play_gem()
+            self.stick_cooldown = 15
 
     def draw(self, surface):
         surface.fill(BG_COLOR)
+        pygame.draw.rect(surface, COLOR_CARD, self.back_rect, border_radius=8)
+        pygame.draw.rect(surface, COLOR_WALL, self.back_rect, width=2, border_radius=8)
+        b_txt = FONT_SMALL.render("<- MENU", True, COLOR_TEXT_LIT)
+        surface.blit(b_txt, b_txt.get_rect(center=self.back_rect.center))
 
-        title = FONT_MED.render("PRACTICE ARENA — CHOOSE A SKILL", True, COLOR_ACCENT)
-        surface.blit(title, title.get_rect(center=(WIDTH // 2, 42)))
+        hdr = FONT_BIG.render("PRACTICE ARENA", True, COLOR_ACCENT)
+        surface.blit(hdr, hdr.get_rect(center=(WIDTH // 2, 55)))
 
-        lang_label = "Language: < [ FRANÇAIS ] >" if self.practice_lang == "fr" else "Language: < [ ENGLISH ] >"
-        lang_surf = FONT_MED.render(lang_label, True, (56, 189, 248))
-        surface.blit(lang_surf, lang_surf.get_rect(center=(WIDTH // 2, 85)))
+        lang_col = COLOR_FR_SCHOOL if self.practice_lang == "fr" else COLOR_EN_SCHOOL
+        pygame.draw.rect(surface, lang_col, self.lang_rect, border_radius=20)
+        lang_lbl = (
+            "Language: FRANÇAIS (tap to switch)"
+            if self.practice_lang == "fr"
+            else "Language: ENGLISH (tap to switch)"
+        )
+        l_txt = FONT_SMALL.render(lang_lbl, True, COLOR_TEXT_LIT)
+        surface.blit(l_txt, l_txt.get_rect(center=self.lang_rect.center))
 
         for idx, opt in enumerate(self.options):
-            card_rect = pygame.Rect(130, 120 + idx * 74, 640, 62)
-            active = (idx == self.selected_idx)
-            bg = (45, 58, 95) if active else (32, 36, 50)
-            border = COLOR_ACCENT if active else COLOR_WALL_BORDER
-
-            pygame.draw.rect(surface, bg, card_rect, border_radius=10)
-            pygame.draw.rect(surface, border, card_rect, width=3 if active else 2, border_radius=10)
-
-            t_surf = FONT_MED.render(opt["title"], True, COLOR_TEXT_LIT if active else COLOR_TEXT_DIM)
-            surface.blit(t_surf, (card_rect.x + 20, card_rect.centery - t_surf.get_height() // 2))
-
-            badge_str = f"[{self.practice_lang.upper()}]" if opt["bilingual"] else "[FR ONLY]"
-            badge_col = COLOR_SUCCESS if opt["bilingual"] else COLOR_TARGET
-            b_surf = FONT_SMALL.render(badge_str, True, badge_col)
-            surface.blit(b_surf, (card_rect.right - b_surf.get_width() - 20, card_rect.centery - b_surf.get_height() // 2))
-
-        footer = FONT_SMALL.render("Up/Down: Choose Scene  |  Left/Right: EN/FR  |  SPACE/(A): Start  |  ESC/Q: Back", True, COLOR_TEXT_DIM)
-        surface.blit(footer, footer.get_rect(center=(WIDTH // 2, 605)))
+            rect = self.card_rects[idx]
+            is_sel = (idx == self.selected_idx)
+            pygame.draw.rect(surface, COLOR_CARD_SEL if is_sel else COLOR_CARD, rect, border_radius=10)
+            pygame.draw.rect(surface, COLOR_ACCENT if is_sel else COLOR_WALL, rect, width=3, border_radius=10)
+            lbl = FONT_MED.render(opt["label"], True, COLOR_ACCENT if is_sel else COLOR_TEXT_LIT)
+            surface.blit(lbl, lbl.get_rect(center=rect.center))
 
 
-# ==============================================================================
-# SCENE 0E: HERO CHARACTER SELECTION SCREEN
-# ==============================================================================
+# -------------------------------------------------------------
+# SCENE: CHARACTER SELECT (TOUCH + KEYBOARD + GAMEPAD)
+# -------------------------------------------------------------
 class CharacterSelectScene:
     def __init__(self, director):
         self.director = director
         self.selected_idx = 0
-        self.previews = {k: load_character_sprite(k, target_height=110) for k in CHARACTER_KEYS}
         self.pulse = 0
-        self.stick_cooldown = 0
+        self.stick_cooldown = 15
+        self.previews = {
+            k: load_character_sprite(k, target_height=110) for k in CHARACTER_KEYS
+        }
+        card_w = 185
+        gap = 24
+        total_w = len(CHARACTER_KEYS) * card_w + (len(CHARACTER_KEYS) - 1) * gap
+        start_x = (WIDTH - total_w) // 2
+        self.card_rects = [
+            pygame.Rect(start_x + i * (card_w + gap), 160, card_w, 290)
+            for i in range(len(CHARACTER_KEYS))
+        ]
+
+    def _confirm(self):
+        chosen_key = CHARACTER_KEYS[self.selected_idx]
+        self.director.sfx.play_gem()
+        self.director.set_character(chosen_key)
 
     def handle_event(self, event):
-        if event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_LEFT, pygame.K_a):
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for idx, rect in enumerate(self.card_rects):
+                if rect.collidepoint(event.pos):
+                    self.selected_idx = idx
+                    self._confirm()
+                    return
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                self.director.return_to_menu()
+            elif event.key in (pygame.K_LEFT, pygame.K_a):
                 self.selected_idx = (self.selected_idx - 1) % len(CHARACTER_KEYS)
                 self.director.sfx.play_gem()
                 self.stick_cooldown = 15
@@ -687,156 +800,170 @@ class CharacterSelectScene:
                 self.selected_idx = (self.selected_idx + 1) % len(CHARACTER_KEYS)
                 self.director.sfx.play_gem()
                 self.stick_cooldown = 15
-            elif event.key in (pygame.K_ESCAPE, pygame.K_q):
-                self.director.active_scene = ModeSelectScene(self.director)
-            elif event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+            elif event.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
                 self._confirm()
-        elif event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 6, 7):
+        elif event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 7):
             self._confirm()
-        elif event.type == pygame.JOYHATMOTION:
-            hx, _ = event.value
-            if hx != 0:
-                self.selected_idx = (self.selected_idx + hx) % len(CHARACTER_KEYS)
-                self.director.sfx.play_gem()
-                self.stick_cooldown = 15
+        elif event.type == pygame.JOYHATMOTION and event.value[0] != 0:
+            self.selected_idx = (self.selected_idx + event.value[0]) % len(CHARACTER_KEYS)
+            self.director.sfx.play_gem()
+            self.stick_cooldown = 15
 
     def update(self):
         self.pulse += 1
         if self.stick_cooldown > 0:
             self.stick_cooldown -= 1
             return
-        # Poll horizontal analog stick axis only so keyboard taps aren't counted twice
         hx = self.director.get_stick_horizontal()
         if abs(hx) > 0.5:
             self.selected_idx = (self.selected_idx + (1 if hx > 0 else -1)) % len(CHARACTER_KEYS)
             self.director.sfx.play_gem()
             self.stick_cooldown = 15
 
-
-    def _confirm(self):
-        chosen_key = CHARACTER_KEYS[self.selected_idx]
-        self.director.sfx.play_gem()
-        self.director.set_character(chosen_key)
-
     def draw(self, surface):
         surface.fill(BG_COLOR)
-
-        header = FONT_BIG.render("CHOOSE YOUR HERO", True, COLOR_ACCENT)
-        surface.blit(header, header.get_rect(center=(WIDTH // 2, 75)))
-
-        card_w, card_h = 180, 240
-        spacing = 28
-        total_w = len(CHARACTER_KEYS) * card_w + (len(CHARACTER_KEYS) - 1) * spacing
-        start_x = (WIDTH - total_w) // 2
-        card_y = 150
+        hdr = FONT_BIG.render("CHOOSE YOUR HERO", True, COLOR_ACCENT)
+        surface.blit(hdr, hdr.get_rect(center=(WIDTH // 2, 75)))
 
         for idx, key in enumerate(CHARACTER_KEYS):
+            rect = self.card_rects[idx]
             info = CHARACTERS[key]
-            x = start_x + idx * (card_w + spacing)
-            card_rect = pygame.Rect(x, card_y, card_w, card_h)
-            is_active = (idx == self.selected_idx)
+            is_sel = (idx == self.selected_idx)
+            pygame.draw.rect(surface, COLOR_CARD_SEL if is_sel else COLOR_CARD, rect, border_radius=12)
+            pygame.draw.rect(surface, COLOR_ACCENT if is_sel else COLOR_WALL, rect, width=3, border_radius=12)
 
-            bg_col = (45, 55, 85) if is_active else (30, 34, 48)
-            border_col = COLOR_ACCENT if is_active else COLOR_WALL_BORDER
-            pygame.draw.rect(surface, bg_col, card_rect, border_radius=14)
-            pygame.draw.rect(surface, border_col, card_rect, width=4 if is_active else 2, border_radius=14)
+            spr = self.previews[key]
+            surface.blit(spr, spr.get_rect(center=(rect.centerx, rect.y + 100)))
 
-            sprite = self.previews[key]
-            spr_rect = sprite.get_rect(center=(card_rect.centerx, card_rect.y + 95))
-            if is_active:
-                spr_rect.y += int(4 * math.sin(self.pulse * 0.12))
-            surface.blit(sprite, spr_rect)
+            name_surf = FONT_MED.render(info["name"], True, COLOR_ACCENT if is_sel else COLOR_TEXT_LIT)
+            surface.blit(name_surf, name_surf.get_rect(center=(rect.centerx, rect.y + 195)))
 
-            name_surf = FONT_MED.render(info["name"], True, COLOR_TEXT_LIT if is_active else COLOR_TEXT_DIM)
-            surface.blit(name_surf, name_surf.get_rect(center=(card_rect.centerx, card_rect.bottom - 52)))
+            role_surf = FONT_TINY.render(info["title"], True, COLOR_TEXT_DIM)
+            surface.blit(role_surf, role_surf.get_rect(center=(rect.centerx, rect.y + 235)))
 
-            role_surf = FONT_SMALL.render(info["title"], True, COLOR_ACCENT if is_active else COLOR_TEXT_DIM)
-            surface.blit(role_surf, role_surf.get_rect(center=(card_rect.centerx, card_rect.bottom - 22)))
+        sel_info = CHARACTERS[CHARACTER_KEYS[self.selected_idx]]
+        desc = FONT_SMALL.render(sel_info["desc_en"], True, COLOR_TEXT_LIT)
+        surface.blit(desc, desc.get_rect(center=(WIDTH // 2, 515)))
 
-        active_info = CHARACTERS[CHARACTER_KEYS[self.selected_idx]]
-        bio_box = pygame.Rect(90, 430, WIDTH - 180, 120)
-        pygame.draw.rect(surface, (30, 34, 48), bio_box, border_radius=12)
-        pygame.draw.rect(surface, COLOR_TARGET, bio_box, width=2, border_radius=12)
-
-        en_surf = FONT_SMALL.render(active_info["desc_en"], True, COLOR_TEXT_LIT)
-        fr_surf = FONT_SMALL.render(active_info["desc_fr"], True, COLOR_ACCENT)
-        surface.blit(en_surf, en_surf.get_rect(center=(bio_box.centerx, bio_box.y + 40)))
-        surface.blit(fr_surf, fr_surf.get_rect(center=(bio_box.centerx, bio_box.y + 80)))
-
-        prompt = FONT_SMALL.render("Left/Right: Select Hero  |  SPACE or (A): Confirm", True, COLOR_TEXT_DIM)
-        surface.blit(prompt, prompt.get_rect(center=(WIDTH // 2, 595)))
+        hint = FONT_SMALL.render("Tap a hero or press ENTER to begin!", True, COLOR_SUCCESS)
+        surface.blit(hint, hint.get_rect(center=(WIDTH // 2, 575)))
 
 
-# ==============================================================================
-# SCENE 1: OVERWORLD MAZE SCENE
-# ==============================================================================
+# -------------------------------------------------------------
+# SCENE: OVERWORLD MAZE (KEYBOARD + GAMEPAD + TOUCH STEERING)
+# -------------------------------------------------------------
 class MazeScene:
     def __init__(self, director, layout):
         self.director = director
+        self.layout = layout
         self.tile_size = 50
-        self.layout = layout if layout else DEFAULT_MAZE
-
         self.walls = []
         self.gems = []
         self.school_fr_rect = None
         self.school_en_rect = None
         self.hovered_school = None
+        self.touch_target = None
 
         self.player_rect = pygame.Rect(0, 0, 24, 28)
         self.speed = 5
         self.load_map()
 
     def load_map(self):
-        gem_colors = [
-            (239, 68, 68),   # Ruby
-            (34, 197, 94),   # Emerald
-            (56, 189, 248),  # Diamond
-            (250, 204, 21),  # Topaz
-            (168, 85, 247),  # Amethyst
-        ]
-        y_offset = 75
+        self.walls.clear()
+        self.gems.clear()
+        self.school_fr_rect = None
+        self.school_en_rect = None
+        gem_colors = [COLOR_RUBY, COLOR_EMERALD, COLOR_DIAMOND]
+
         for r_idx, row in enumerate(self.layout):
             for c_idx, ch in enumerate(row):
                 x = c_idx * self.tile_size
-                y = y_offset + r_idx * self.tile_size
+                y = r_idx * self.tile_size + 75
                 if ch == "#":
                     self.walls.append(pygame.Rect(x, y, self.tile_size, self.tile_size))
                 elif ch == ".":
-                    color = gem_colors[(r_idx + c_idx) % len(gem_colors)]
-                    gem_rect = pygame.Rect(x + 17, y + 17, 16, 16)
-                    self.gems.append({"rect": gem_rect, "color": color})
+                    self.gems.append({
+                        "rect": pygame.Rect(x + 18, y + 18, 14, 14),
+                        "color": random.choice(gem_colors),
+                    })
+                elif ch == "F":
+                    self.school_fr_rect = pygame.Rect(x, y, self.tile_size * 2, self.tile_size)
+                elif ch == "E":
+                    self.school_en_rect = pygame.Rect(x - self.tile_size, y, self.tile_size * 2, self.tile_size)
                 elif ch == "P":
                     self.player_rect.center = (x + self.tile_size // 2, y + self.tile_size // 2)
-                elif ch == "F":
-                    self.school_fr_rect = pygame.Rect(x, y, self.tile_size, self.tile_size)
-                elif ch == "E":
-                    self.school_en_rect = pygame.Rect(x, y, self.tile_size, self.tile_size)
 
     def reset_after_school(self, school_lang):
+        self.touch_target = None
         if school_lang == "fr" and self.school_fr_rect:
-            self.player_rect.midleft = (self.school_fr_rect.right + 8, self.school_fr_rect.centery)
+            self.player_rect.x = self.school_fr_rect.right + 10
+            self.player_rect.y = self.school_fr_rect.y + 10
         elif school_lang == "en" and self.school_en_rect:
-            self.player_rect.midright = (self.school_en_rect.left - 8, self.school_en_rect.centery)
+            self.player_rect.x = self.school_en_rect.left - 35
+            self.player_rect.y = self.school_en_rect.y + 10
         self.hovered_school = None
 
+    def is_complete(self):
+        return (
+            self.director.school_fr_done
+            and self.director.school_en_done
+            and len(self.gems) == 0
+        )
+
+    def get_hud_text(self):
+        fr_tag = "OK" if self.director.school_fr_done else "--"
+        en_tag = "OK" if self.director.school_en_done else "--"
+        return f"Gems: {len(self.gems)} | FR:{fr_tag} EN:{en_tag}"
+
+    def try_enter_school(self):
+        if self.school_fr_rect and self.player_rect.colliderect(self.school_fr_rect):
+            if not self.director.school_fr_done:
+                self.director.enter_school("fr")
+            else:
+                self.director.sfx.play_buzz()
+        elif self.school_en_rect and self.player_rect.colliderect(self.school_en_rect):
+            if not self.director.school_en_done:
+                self.director.enter_school("en")
+            else:
+                self.director.sfx.play_buzz()
+
     def handle_event(self, event):
-        if (event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 7)) or \
-           (event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER)):
-            if self.school_fr_rect and self.player_rect.colliderect(self.school_fr_rect):
-                if not self.director.school_fr_done:
-                    self.director.enter_school("fr")
-                else:
-                    self.director.sfx.play_buzz()
-            elif self.school_en_rect and self.player_rect.colliderect(self.school_en_rect):
-                if not self.director.school_en_done:
-                    self.director.enter_school("en")
-                else:
-                    self.director.sfx.play_buzz()
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.school_fr_rect and self.school_fr_rect.collidepoint(event.pos):
+                if self.player_rect.colliderect(self.school_fr_rect.inflate(40, 40)):
+                    if not self.director.school_fr_done:
+                        self.director.enter_school("fr")
+                        return
+            if self.school_en_rect and self.school_en_rect.collidepoint(event.pos):
+                if self.player_rect.colliderect(self.school_en_rect.inflate(40, 40)):
+                    if not self.director.school_en_done:
+                        self.director.enter_school("en")
+                        return
+            self.touch_target = event.pos
+        elif event.type == pygame.MOUSEMOTION and pygame.mouse.get_pressed()[0]:
+            self.touch_target = event.pos
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            self.touch_target = None
+        elif event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1):
+            self.try_enter_school()
+        elif event.type == pygame.KEYDOWN:
+            if event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+                self.try_enter_school()
+            elif event.key == pygame.K_ESCAPE:
+                self.director.return_to_menu()
 
     def update(self):
         move_x, move_y = self.director.get_movement_vector(self.speed)
 
-        # Horizontal movement & wall collision
+        if move_x == 0 and move_y == 0 and self.touch_target:
+            dx = self.touch_target[0] - self.player_rect.centerx
+            dy = self.touch_target[1] - self.player_rect.centery
+            dist = math.hypot(dx, dy)
+            if dist > 6:
+                move_x = (dx / dist) * self.speed
+                move_y = (dy / dist) * self.speed
+
+        # X collision
         self.player_rect.x += int(move_x)
         for wall in self.walls:
             if self.player_rect.colliderect(wall):
@@ -845,7 +972,7 @@ class MazeScene:
                 elif move_x < 0:
                     self.player_rect.left = wall.right
 
-        # Vertical movement & wall collision
+        # Y collision
         self.player_rect.y += int(move_y)
         for wall in self.walls:
             if self.player_rect.colliderect(wall):
@@ -854,33 +981,26 @@ class MazeScene:
                 elif move_y < 0:
                     self.player_rect.top = wall.bottom
 
-        # Outer school door boundary clamps
+        # Clamp to outer edges of schools & screen bounds
         if self.school_fr_rect and self.player_rect.colliderect(self.school_fr_rect):
             if self.player_rect.left < self.school_fr_rect.left:
                 self.player_rect.left = self.school_fr_rect.left
-
         if self.school_en_rect and self.player_rect.colliderect(self.school_en_rect):
             if self.player_rect.right > self.school_en_rect.right:
                 self.player_rect.right = self.school_en_rect.right
+        self.player_rect.clamp_ip(pygame.Rect(0, 50, WIDTH, HEIGHT - 50))
 
-        # Screen perimeter clamp
-        self.player_rect.left = max(0, self.player_rect.left)
-        self.player_rect.right = min(WIDTH, self.player_rect.right)
-        self.player_rect.top = max(75, self.player_rect.top)
-        self.player_rect.bottom = min(HEIGHT, self.player_rect.bottom)
-
-        # Gem collection
+        # Gem Pickups
         for gem in self.gems[:]:
             if self.player_rect.colliderect(gem["rect"]):
                 self.gems.remove(gem)
                 self.director.score += 5
                 self.director.sfx.play_gem()
-
-                if len(self.gems) == 0 and self.director.school_fr_done and self.director.school_en_done:
-                    self.director.advance_to_next_level()
+                if self.director.is_level_complete():
+                    self.director.advance_level()
                     return
 
-        # School proximity voice prompt
+        # School Proximity
         current_contact = None
         if self.school_fr_rect and self.player_rect.colliderect(self.school_fr_rect):
             current_contact = "fr"
@@ -889,170 +1009,164 @@ class MazeScene:
 
         if current_contact and current_contact != self.hovered_school:
             is_done = self.director.school_fr_done if current_contact == "fr" else self.director.school_en_done
-            if is_done:
-                self.director.speech.speak(t("school_already_done", current_contact), lang=current_contact)
-            else:
-                self.director.speech.speak(t("enter_school", current_contact), lang=current_contact)
+            if not is_done:
+                msg = "Entre à l'école !" if current_contact == "fr" else "Tap or press Enter to enter English School!"
+                self.director.speech.speak(msg, lang=current_contact)
         self.hovered_school = current_contact
 
     def draw(self, surface):
         surface.fill(BG_COLOR)
-
         for wall in self.walls:
-            pygame.draw.rect(surface, COLOR_WALL, wall)
-            pygame.draw.rect(surface, COLOR_WALL_BORDER, wall, 2)
+            pygame.draw.rect(surface, COLOR_WALL, wall, border_radius=4)
+            pygame.draw.rect(surface, (60, 70, 95), wall, width=1, border_radius=4)
 
         for gem in self.gems:
-            r = gem["rect"]
-            pts = [(r.centerx, r.top), (r.right, r.centery), (r.centerx, r.bottom), (r.left, r.centery)]
-            pygame.draw.polygon(surface, gem["color"], pts)
-            pygame.draw.polygon(surface, COLOR_TEXT_LIT, pts, 1)
+            pygame.draw.rect(surface, gem["color"], gem["rect"], border_radius=3)
 
-        # French École
         if self.school_fr_rect:
-            fr_col = (55, 65, 85) if self.director.school_fr_done else (30, 64, 175)
+            fr_col = COLOR_SCHOOL_DONE if self.director.school_fr_done else COLOR_FR_SCHOOL
             pygame.draw.rect(surface, fr_col, self.school_fr_rect, border_radius=6)
-            pygame.draw.rect(surface, COLOR_ACCENT, self.school_fr_rect, 2, border_radius=6)
-            lbl = FONT_SMALL.render("FINI" if self.director.school_fr_done else "ÉCOLE", True, COLOR_TEXT_LIT)
-            surface.blit(lbl, lbl.get_rect(center=self.school_fr_rect.center))
+            lbl = "ECOLE (OK)" if self.director.school_fr_done else "ECOLE (FR)"
+            txt = FONT_SMALL.render(lbl, True, COLOR_TEXT_LIT)
+            surface.blit(txt, txt.get_rect(center=self.school_fr_rect.center))
 
-        # English School
         if self.school_en_rect:
-            en_col = (55, 65, 85) if self.director.school_en_done else (185, 28, 28)
+            en_col = COLOR_SCHOOL_DONE if self.director.school_en_done else COLOR_EN_SCHOOL
             pygame.draw.rect(surface, en_col, self.school_en_rect, border_radius=6)
-            pygame.draw.rect(surface, COLOR_ACCENT, self.school_en_rect, 2, border_radius=6)
-            lbl = FONT_SMALL.render("DONE" if self.director.school_en_done else "SCHOOL", True, COLOR_TEXT_LIT)
-            surface.blit(lbl, lbl.get_rect(center=self.school_en_rect.center))
+            lbl = "SCHOOL (OK)" if self.director.school_en_done else "SCHOOL (EN)"
+            txt = FONT_SMALL.render(lbl, True, COLOR_TEXT_LIT)
+            surface.blit(txt, txt.get_rect(center=self.school_en_rect.center))
 
-        # Draw character sprite centered on player hitbox
         spr_rect = self.director.maze_player_sprite.get_rect(center=self.player_rect.center)
         surface.blit(self.director.maze_player_sprite, spr_rect)
 
-        if self.hovered_school:
-            msg = t("school_prompt", self.hovered_school)
-            p_surf = FONT_MED.render(msg, True, COLOR_ACCENT)
-            surface.blit(p_surf, p_surf.get_rect(center=(WIDTH // 2, HEIGHT - 28)))
+        if self.hovered_school == "fr" and not self.director.school_fr_done:
+            p = FONT_MED.render("Appuie / Touche l'ÉCOLE pour entrer !", True, COLOR_ACCENT)
+            surface.blit(p, p.get_rect(center=(WIDTH // 2, HEIGHT - 32)))
+        elif self.hovered_school == "en" and not self.director.school_en_done:
+            p = FONT_MED.render("Tap SCHOOL or press ENTER to enter!", True, COLOR_ACCENT)
+            surface.blit(p, p.get_rect(center=(WIDTH // 2, HEIGHT - 32)))
 
 
-# ==============================================================================
-# VICTORY SHOWCASE SCENE
-# ==============================================================================
+# -------------------------------------------------------------
+# SCENE: VICTORY / CAMPAIGN COMPLETE
+# -------------------------------------------------------------
 class VictoryScene:
     def __init__(self, director):
         self.director = director
-        save_high_score(self.director.player_name, self.director.score)
-        self.director.speech.speak(
-            f"Félicitations {self.director.player_name} ! Tu as terminé tous les niveaux avec {self.director.score} points !",
-            lang="fr"
-        )
+        save_high_score(director.player_name, director.score)
+        self.director.sfx.play_level_up()
+        self.stars = [
+            (
+                random.randint(40, WIDTH - 40),
+                random.randint(90, HEIGHT - 90),
+                random.choice([COLOR_ACCENT, COLOR_DIAMOND, COLOR_EMERALD]),
+            )
+            for _ in range(45)
+        ]
 
     def handle_event(self, event):
-        if (event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 6, 7)) or \
-           (event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_ESCAPE)):
-            self.director.score = 0
-            self.director.current_level = 1
-            self.director.active_scene = ModeSelectScene(self.director)
+        if (
+            (event.type == pygame.MOUSEBUTTONDOWN and event.button == 1)
+            or (event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_ESCAPE))
+            or (event.type == pygame.JOYBUTTONDOWN and event.button in (0, 1, 7))
+        ):
+            self.director.return_to_menu()
 
     def update(self):
         pass
 
     def draw(self, surface):
         surface.fill(BG_COLOR)
-        t1 = FONT_BIG.render("BRAVO ! CHAMPION(NE) !", True, COLOR_ACCENT)
-        t2 = FONT_MED.render(f"{self.director.player_name} — Final Score: {self.director.score} pts", True, COLOR_SUCCESS)
-        t3 = FONT_SMALL.render("Press SPACE or (A) to Return to Main Menu", True, COLOR_TEXT_LIT)
+        for sx, sy, col in self.stars:
+            pygame.draw.circle(surface, col, (sx, sy), 3)
 
-        surface.blit(t1, t1.get_rect(center=(WIDTH // 2, 200)))
-        surface.blit(t2, t2.get_rect(center=(WIDTH // 2, 290)))
-        spr_rect = self.director.math_player_sprite.get_rect(center=(WIDTH // 2, 390))
-        surface.blit(self.director.math_player_sprite, spr_rect)
-        surface.blit(t3, t3.get_rect(center=(WIDTH // 2, 500)))
+        t1 = FONT_BIG.render("VICTORY!", True, COLOR_ACCENT)
+        surface.blit(t1, t1.get_rect(center=(WIDTH // 2, 170)))
+
+        t2 = FONT_MED.render(f"Well done, {self.director.player_name}!", True, COLOR_SUCCESS)
+        surface.blit(t2, t2.get_rect(center=(WIDTH // 2, 250)))
+
+        t3 = FONT_MED.render(f"Final Score: {self.director.score:05d}", True, COLOR_TEXT_LIT)
+        surface.blit(t3, t3.get_rect(center=(WIDTH // 2, 320)))
+
+        spr = self.director.math_player_sprite
+        surface.blit(spr, spr.get_rect(center=(WIDTH // 2, 420)))
+
+        t4 = FONT_SMALL.render("Tap anywhere or press ENTER to return to Menu", True, COLOR_TARGET)
+        surface.blit(t4, t4.get_rect(center=(WIDTH // 2, 540)))
 
 
-# ==============================================================================
-# GAME DIRECTOR (CENTRAL ENGINE & SCENE ROUTER)
-# ==============================================================================
+# -------------------------------------------------------------
+# GAME DIRECTOR
+# -------------------------------------------------------------
 class GameDirector:
-    def __init__(self, character_name="pippa"):
-        self.character_name = character_name
-        self.player_name = "Pippa"
+    def __init__(self, character_key="pippa"):
         self.score = 0
-        self.streak = 0
+        self.combo = 0
+        self.current_level = 1
         self.language = "en"
+        self.last_school = "en"
+        self.player_name = "PIPPA"
+        self.character_key = character_key
+
+        self.practice_mode = False
         self.practice_lang = "fr"
-        self.is_practice_mode = False
         self.pending_practice_key = None
+
+        self.school_fr_done = False
+        self.school_en_done = False
 
         self.sfx = SoundFX()
         self.speech = SmartSpeechEngine()
-
-        # Sprite sizing aligned with math digits
-        self.digit_w, self.digit_h = FONT_BIG.size("1")
-        self.math_player_sprite = load_character_sprite(character_name, target_height=self.digit_h)
-        self.maze_player_sprite = load_character_sprite(character_name, target_height=34)
-
-        # Controller initialization & macOS axis polarity
         self.controller = None
-        self.controller_centered = False
-        self.y_mult = 1.0
-        self._init_controller()
+        self.init_controller()
 
-        self.mazes = load_mazes("mazes.txt")
-        self.current_level = 1
-        self.school_en_done = False
-        self.school_fr_done = False
-        self.last_school = "en"
+        self.digit_w, self.digit_h = FONT_BIG.size("1")
+        self.math_player_sprite = load_character_sprite(self.character_key, target_height=self.digit_h)
+        self.maze_player_sprite = load_character_sprite(self.character_key, target_height=34)
+        self.player_sprite = self.math_player_sprite
 
+        self.mazes = load_mazes()
+        self.worlds = load_worlds()
+        self.overworld_scene = None
         self.maze_scene = None
-        self.classroom_scene = None
         self.active_scene = StartScene(self)
 
-    def _init_controller(self):
-        pygame.event.pump()
-        if pygame.joystick.get_count() > 0:
-            self.controller = pygame.joystick.Joystick(0)
-            self.controller_centered = False
-            print(f"Connected: {self.controller.get_name()}")
-
-    def get_stick_horizontal(self):
-        if not self.controller or not self.controller_centered:
-            return 0.0
-
-        lx = self.controller.get_axis(0)
-        rx = 0.0
-        num_axes = self.controller.get_numaxes()
-        if num_axes == 4:
-            rx = self.controller.get_axis(2)
-        elif num_axes >= 5:
-            rx = self.controller.get_axis(3)
-
-        if abs(rx) > abs(lx):
-            return rx
-        return lx
-
-    def handle_global_event(self, event):
-        if event.type == pygame.JOYDEVICEADDED:
-            self._init_controller()
-        elif event.type == pygame.JOYDEVICEREMOVED:
+    def init_controller(self):
+        try:
+            if pygame.joystick.get_count() > 0:
+                self.controller = pygame.joystick.Joystick(0)
+            else:
+                self.controller = None
+        except Exception:
             self.controller = None
-            print("Controller disconnected. Keyboard fallback active.")
-
-    def set_character(self, character_name):
-        self.character_name = character_name
-        self.math_player_sprite = load_character_sprite(character_name, target_height=self.digit_h)
-        self.maze_player_sprite = load_character_sprite(character_name, target_height=34)
-
-        if self.is_practice_mode and self.pending_practice_key:
-            self.start_practice_session(self.pending_practice_key)
-        else:
-            self.score = 0
-            self.streak = 0
-            self.current_level = 1
-            self.load_level(self.current_level)
 
     def start_game(self):
-        self.sfx.play_gem()
-        self.load_level(self.current_level)
+        self.active_scene = ModeSelectScene(self)
+
+    def return_to_menu(self):
+        self.speech.stop()
+        if not self.practice_mode and self.score > 0:
+            save_high_score(self.player_name, self.score)
+        self.score = 0
+        self.combo = 0
+        self.current_level = 1
+        self.practice_mode = False
+        self.active_scene = ModeSelectScene(self)
+
+    def set_character(self, char_key):
+        self.character_key = char_key
+        self.math_player_sprite = load_character_sprite(char_key, target_height=self.digit_h)
+        self.maze_player_sprite = load_character_sprite(char_key, target_height=34)
+        self.player_sprite = self.math_player_sprite
+
+        if self.practice_mode:
+            self.launch_practice_scene(self.pending_practice_key, self.practice_lang)
+        else:
+            self.score = 0
+            self.combo = 0
+            self.load_level(1)
 
     def load_level(self, level_num):
         self.current_level = level_num
@@ -1061,126 +1175,177 @@ class GameDirector:
             self.active_scene = VictoryScene(self)
             return
 
-        maze_id = cfg.get("maze_id", "MAZE_A")
-        layout = self.mazes.get(maze_id, DEFAULT_MAZE)
+        overworld_type = cfg.get("overworld_type", "maze")
+        if overworld_type == "platformer" and self.worlds:
+            world_id = cfg.get("world_id", "WORLD_1")
+            w_data = self.worlds.get(world_id) or next(iter(self.worlds.values()))
+            self.overworld_scene = PlatformerScene(
+                self, w_data["layout"], theme_name=w_data.get("theme", "sunny")
+            )
+        else:
+            maze_id = cfg.get("maze_id", "MAZE_A")
+            layout = self.mazes.get(maze_id) or next(iter(self.mazes.values()))
+            self.overworld_scene = MazeScene(self, layout)
 
-        has_fr = any("F" in row for row in layout)
-        has_en = any("E" in row for row in layout)
+        self.maze_scene = self.overworld_scene
+        self.school_fr_done = (self.overworld_scene.school_fr_rect is None)
+        self.school_en_done = (self.overworld_scene.school_en_rect is None)
+        self.active_scene = self.overworld_scene
 
-        self.school_fr_done = not has_fr
-        self.school_en_done = not has_en
+    def is_level_complete(self):
+        if not self.overworld_scene:
+            return False
+        if hasattr(self.overworld_scene, "is_complete"):
+            return self.overworld_scene.is_complete()
+        return self.school_fr_done and self.school_en_done
 
-        self.maze_scene = MazeScene(self, layout)
-        self.classroom_scene = None
-        self.active_scene = self.maze_scene
+    def advance_level(self):
+        self.speech.stop()
+        self.sfx.play_level_up()
+        next_lvl = self.current_level + 1
+        if next_lvl in LEVELS:
+            self.load_level(next_lvl)
+        else:
+            self.active_scene = VictoryScene(self)
 
-    def create_challenge_scene(self, scene_type, quota, lang, cfg=None):
-        """Modular factory method for instantiating any educational scene."""
-        cfg = cfg or {}
+    def launch_practice_scene(self, scene_key, lang):
+        self.speech.stop()
+        self.language = lang
+        cfg = LEVELS.get(1, {})
+        quota = 999
+        if scene_key == "addition":
+            self.active_scene = AdditionCarryoverScene(
+                self,
+                total_challenges=quota,
+                language=lang,
+                num1_range=cfg.get("num1_range", (10, 19)),
+                num2_range=cfg.get("num2_range", (4, 19)),
+            )
+        elif scene_key == "compare":
+            self.active_scene = CompareScene(
+                self,
+                total_challenges=quota,
+                language=lang,
+                mode="operator",
+            )
+        elif scene_key == "french_words":
+            self.language = "fr"
+            self.active_scene = FrenchWordContextScene(self, total_challenges=quota)
+        elif scene_key == "french_spelling":
+            self.language = "fr"
+            self.active_scene = FrenchSpellingScene(self, total_challenges=quota)
+        elif scene_key == "french_sentence":
+            self.language = "fr"
+            self.active_scene = FrenchSentenceTrainScene(self, total_challenges=quota)
+        else:
+            self.active_scene = AdditionCarryoverScene(
+                self,
+                total_challenges=quota,
+                language=lang,
+                num1_range=cfg.get("num1_range", (10, 19)),
+                num2_range=cfg.get("num2_range", (4, 19)),
+            )
+
+    def enter_school(self, lang="en"):
+        self.speech.stop()
+        self.language = lang
+        self.last_school = lang
+        cfg = LEVELS.get(self.current_level, LEVELS.get(1, {}))
+        quota = cfg.get("challenges_per_school", 5)
         tiers = cfg.get("tiers", ["TIER_1", "TIER_2"])
 
-        if scene_type in ("french", "french_words", "french_spelling", "french_sentence"):
-            lang = "fr"
-        self.language = lang
-
-        if scene_type in ("addition", "classroom"):
-            return AdditionCarryoverScene(
-                self, total_challenges=quota, language=lang,
-                num1_range=cfg.get("num1_range", (10, 39)),
-                num2_range=cfg.get("num2_range", (5, 29))
-            )
-        elif scene_type in ("compare", "compare_op"):
-            mode = cfg.get("compare_mode", "operator")
-            return CompareScene(self, total_challenges=quota, language=lang, mode=mode)
-        elif scene_type == "compare_num":
-            return CompareScene(self, total_challenges=quota, language=lang, mode="adjust_number")
-        elif scene_type in ("french", "french_words"):
-            return FrenchWordContextScene(self, total_challenges=quota, tier=tiers)
-        elif scene_type == "french_spelling":
-            return FrenchSpellingScene(self, total_challenges=quota, tier=tiers)
-        elif scene_type == "french_sentence":
-            return FrenchSentenceTrainScene(self, total_challenges=quota, tier=tiers)
+        if lang == "fr":
+            fr_type = cfg.get("french_scene_type", "french_words")
+            if fr_type == "french_spelling":
+                self.active_scene = FrenchSpellingScene(self, total_challenges=quota, tier=tiers)
+            elif fr_type == "french_sentence":
+                self.active_scene = FrenchSentenceTrainScene(self, total_challenges=quota, tier=tiers)
+            elif fr_type == "french_words":
+                self.active_scene = FrenchWordContextScene(self, total_challenges=quota, tier=tiers)
+            elif fr_type == "compare":
+                self.active_scene = CompareScene(
+                    self,
+                    total_challenges=quota,
+                    language=lang,
+                    mode=cfg.get("compare_mode", "operator"),
+                )
+            else:
+                self.active_scene = AdditionCarryoverScene(
+                    self,
+                    total_challenges=quota,
+                    language=lang,
+                    num1_range=cfg.get("num1_range", (10, 19)),
+                    num2_range=cfg.get("num2_range", (4, 19)),
+                )
         else:
-            return AdditionCarryoverScene(self, total_challenges=quota, language=lang)
-
-    def enter_school(self, language="en"):
-        self.speech.stop()
-        self.last_school = language
-        cfg = LEVELS.get(self.current_level, LEVELS[1])
-        quota = cfg.get("challenges_per_school", 4)
-        scene_type = cfg.get("scene_type", "addition")
-
-        # If entering the French École and a specific french_scene_type is configured, use it!
-        if language == "fr" and "french_scene_type" in cfg:
-            scene_type = cfg["french_scene_type"]
-
-        self.classroom_scene = self.create_challenge_scene(scene_type, quota, language, cfg)
-        self.active_scene = self.classroom_scene
-
-    def start_practice_session(self, scene_key):
-        self.speech.stop()
-        self.is_practice_mode = True
-        lang = getattr(self, "practice_lang", "fr")
-        self.classroom_scene = self.create_challenge_scene(scene_key, 999, lang)
-        self.active_scene = self.classroom_scene
+            en_type = cfg.get("english_scene_type", cfg.get("scene_type", "addition"))
+            if en_type == "compare":
+                self.active_scene = CompareScene(
+                    self,
+                    total_challenges=quota,
+                    language=lang,
+                    mode=cfg.get("compare_mode", "operator"),
+                )
+            else:
+                self.active_scene = AdditionCarryoverScene(
+                    self,
+                    total_challenges=quota,
+                    language=lang,
+                    num1_range=cfg.get("num1_range", (10, 19)),
+                    num2_range=cfg.get("num2_range", (4, 19)),
+                )
 
     def exit_school(self):
         self.speech.stop()
-        if self.is_practice_mode:
-            self.active_scene = ModeSelectScene(self)
+        if self.practice_mode:
+            self.return_to_menu()
             return
-
         if self.last_school == "fr":
             self.school_fr_done = True
         elif self.last_school == "en":
             self.school_en_done = True
 
-        if self.school_fr_done and self.school_en_done and len(self.maze_scene.gems) == 0:
-            self.advance_to_next_level()
+        if self.is_level_complete():
+            self.advance_level()
         else:
-            self.maze_scene.reset_after_school(self.last_school)
-            self.active_scene = self.maze_scene
+            self.overworld_scene.reset_after_school(self.last_school)
+            self.active_scene = self.overworld_scene
 
-    def advance_to_next_level(self):
-        self.speech.stop()
-        self.sfx.play_level_up()
-        next_level = self.current_level + 1
-        if next_level in LEVELS:
-            self.load_level(next_level)
-        else:
-            self.active_scene = VictoryScene(self)
+    # ---- Controller & Keyboard Input Helpers ----
+    def get_stick_axes(self):
+        if not self.controller:
+            return 0.0, 0.0
+        lx = self.controller.get_axis(0)
+        ly = self.controller.get_axis(1)
+        if sys.platform == "darwin":
+            ly = -ly
+        rx, ry = 0.0, 0.0
+        num_axes = self.controller.get_numaxes()
+        if num_axes == 4:
+            rx, ry = self.controller.get_axis(2), self.controller.get_axis(3)
+        elif num_axes >= 5:
+            rx, ry = self.controller.get_axis(3), self.controller.get_axis(4)
+        if sys.platform == "darwin":
+            ry = -ry
+        if (abs(rx) + abs(ry)) > (abs(lx) + abs(ly)) and (abs(rx) + abs(ry)) > 0.2:
+            return rx, ry
+        if (abs(lx) + abs(ly)) > 0.2:
+            return lx, ly
+        return 0.0, 0.0
+
+    def get_stick_vertical(self):
+        return self.get_stick_axes()[1]
+
+    def get_stick_horizontal(self):
+        return self.get_stick_axes()[0]
 
     def get_movement_vector(self, speed=5):
         move_x, move_y = 0.0, 0.0
-
-        if self.controller:
-            lx = self.controller.get_axis(0)
-            ly = self.y_mult * self.controller.get_axis(1)
-
-            rx, ry = 0.0, 0.0
-            num_axes = self.controller.get_numaxes()
-            if num_axes == 4:
-                rx = self.controller.get_axis(2)
-                ry = self.y_mult * self.controller.get_axis(3)
-            elif num_axes >= 5:
-                rx = self.controller.get_axis(3)
-                ry = self.y_mult * self.controller.get_axis(4)
-
-            if not self.controller_centered:
-                if abs(lx) < 0.25 and abs(ly) < 0.25 and abs(rx) < 0.25 and abs(ry) < 0.25:
-                    self.controller_centered = True
-                else:
-                    lx, ly, rx, ry = 0.0, 0.0, 0.0, 0.0
-
-            l_mag = abs(lx) + abs(ly)
-            r_mag = abs(rx) + abs(ry)
-
-            if r_mag > l_mag and r_mag > 0.2:
-                move_x += rx * speed
-                move_y += ry * speed
-            elif l_mag > 0.2:
-                move_x += lx * speed
-                move_y += ly * speed
+        ax, ay = self.get_stick_axes()
+        if abs(ax) > 0.2:
+            move_x += ax * speed
+        if abs(ay) > 0.2:
+            move_y += ay * speed
 
         keys = pygame.key.get_pressed()
         if keys[pygame.K_LEFT] or keys[pygame.K_a]:
@@ -1191,86 +1356,86 @@ class GameDirector:
             move_y = -speed
         if keys[pygame.K_DOWN] or keys[pygame.K_s]:
             move_y = speed
-
         return move_x, move_y
 
-    def get_stick_vertical(self):
-        if not self.controller or not self.controller_centered:
-            return 0.0
+    def handle_global_event(self, event):
+        if event.type == pygame.JOYDEVICEADDED:
+            self.init_controller()
+        elif event.type == pygame.JOYDEVICEREMOVED:
+            self.controller = None
 
-        ly = self.y_mult * self.controller.get_axis(1)
-        ry = 0.0
-        num_axes = self.controller.get_numaxes()
-        if num_axes == 4:
-            ry = self.y_mult * self.controller.get_axis(3)
-        elif num_axes >= 5:
-            ry = self.y_mult * self.controller.get_axis(4)
+    # ---- Unified Frame Methods (Used by main.py & Desktop Loop) ----
+    def handle_event(self, event):
+        self.handle_global_event(event)
 
-        if abs(ry) > abs(ly):
-            return ry
-        return ly
+        # Practice mode quick-exit via ESC or Q
+        if self.practice_mode and isinstance(
+            self.active_scene,
+            (
+                AdditionCarryoverScene,
+                CompareScene,
+                FrenchWordContextScene,
+                FrenchSpellingScene,
+                FrenchSentenceTrainScene,
+            ),
+        ):
+            if event.type == pygame.KEYDOWN and event.key in (pygame.K_ESCAPE, pygame.K_q):
+                self.return_to_menu()
+                return
+
+        self.active_scene.handle_event(event)
+
+    def update(self):
+        self.active_scene.update()
+
+    def draw(self, surface):
+        self.active_scene.draw(surface)
+        if not isinstance(
+            self.active_scene,
+            (StartScene, ModeSelectScene, NameEntryScene, PracticeSelectScene, CharacterSelectScene),
+        ):
+            draw_persistent_hud(surface, self)
 
 
-# ==============================================================================
-# PERSISTENT TOP HUD
-# ==============================================================================
+# -------------------------------------------------------------
+# GLOBAL HUD
+# -------------------------------------------------------------
 def draw_persistent_hud(surface, director):
-    if isinstance(director.active_scene, StartScene):
-        return
+    pygame.draw.rect(surface, (18, 20, 28), (0, 0, WIDTH, 50))
+    pygame.draw.line(surface, (45, 52, 70), (0, 50), (WIDTH, 50), 2)
 
-    pygame.draw.rect(surface, (18, 20, 28), (0, 0, WIDTH, 44))
-    pygame.draw.line(surface, COLOR_WALL_BORDER, (0, 44), (WIDTH, 44), 2)
-
-    score_surf = FONT_MED.render(f"SCORE: {director.score}", True, COLOR_ACCENT)
-    surface.blit(score_surf, (20, 10))
-
-    if director.is_practice_mode:
-        mode_str = "PRACTICE MODE (ESC / Q: Menu)"
-        lvl_surf = FONT_SMALL.render(mode_str, True, (56, 189, 248))
-        surface.blit(lvl_surf, (240, 14))
+    if director.practice_mode:
+        left_txt = f"PRACTICE  |  SCORE: {director.score:05d}  (ESC/Q: Menu)"
     else:
-        lvl_str = f"LEVEL {director.current_level}  |  HERO: {director.player_name.upper()}"
-        lvl_surf = FONT_SMALL.render(lvl_str, True, COLOR_TEXT_LIT)
-        surface.blit(lvl_surf, (240, 14))
+        left_txt = f"LVL {director.current_level}  |  {director.player_name}: {director.score:05d}"
+    surface.blit(FONT_MED.render(left_txt, True, COLOR_ACCENT), (18, 12))
 
-    if director.streak > 1:
-        streak_surf = FONT_SMALL.render(f"COMBO x{min(3, director.streak)}!", True, COLOR_SUCCESS)
-        surface.blit(streak_surf, (580, 14))
+    if hasattr(director.active_scene, "get_hud_text"):
+        obj = director.active_scene.get_hud_text()
+        obj_surf = FONT_SMALL.render(obj, True, COLOR_TEXT_LIT)
+        surface.blit(obj_surf, (WIDTH - obj_surf.get_width() - 18, 16))
 
 
-# ==============================================================================
-# MAIN GAME LOOP
-# ==============================================================================
+# -------------------------------------------------------------
+# DESKTOP ENTRY POINT (main.py is used for pygbag)
+# -------------------------------------------------------------
 if __name__ == "__main__":
-    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.SCALED)
     pygame.display.set_caption("Pippa's School Quest")
     clock = pygame.time.Clock()
-
-    director = GameDirector("pippa")
+    director = GameDirector()
 
     while True:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                if not director.is_practice_mode:
-                    save_high_score(director.player_name, director.score)
                 director.speech.stop()
+                if not director.practice_mode and director.score > 0:
+                    save_high_score(director.player_name, director.score)
                 pygame.quit()
                 sys.exit()
+            director.handle_event(event)
 
-            director.handle_global_event(event)
-
-            # Global ESC / Q handler for Practice Mode or returning to Menu
-            if event.type == pygame.KEYDOWN and event.key in (pygame.K_ESCAPE, pygame.K_q):
-                if director.is_practice_mode and not isinstance(director.active_scene, (ModeSelectScene, StartScene)):
-                    director.speech.stop()
-                    director.active_scene = ModeSelectScene(director)
-                    continue
-
-            director.active_scene.handle_event(event)
-
-        director.active_scene.update()
-        director.active_scene.draw(screen)
-        draw_persistent_hud(screen, director)
-
+        director.update()
+        director.draw(screen)
         pygame.display.flip()
-        clock.tick(60)
+        clock.tick(FPS)
