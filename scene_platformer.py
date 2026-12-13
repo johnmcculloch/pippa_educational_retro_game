@@ -3,6 +3,17 @@ import math
 import random
 import sys
 
+from platformer_themes import (
+    THEMES,
+    build_backdrop_surface,
+    draw_background,
+    draw_coin,
+    draw_flagpole,
+    draw_oneway_platform,
+    draw_school,
+    draw_solid_tile,
+)
+
 IS_WEB = (sys.platform == "emscripten")
 
 if not pygame.font.get_init():
@@ -27,36 +38,6 @@ SPRING_VEL = -21.2       # ~335px (6.5 tiles) -> springs clear Row 5 platforms
 COYOTE_FRAMES = 7
 JUMP_BUFFER_FRAMES = 7
 
-THEMES = {
-    "sunny": {
-        "sky_top": (86, 178, 255),
-        "sky_bot": (175, 226, 255),
-        "hill_far": (104, 194, 128),
-        "hill_near": (72, 168, 98),
-        "ground": (158, 96, 52),
-        "grass": (58, 190, 88),
-        "stars": False,
-    },
-    "sunset": {
-        "sky_top": (122, 68, 148),
-        "sky_bot": (255, 168, 108),
-        "hill_far": (146, 88, 118),
-        "hill_near": (108, 62, 92),
-        "ground": (132, 78, 56),
-        "grass": (218, 148, 52),
-        "stars": False,
-    },
-    "starlight": {
-        "sky_top": (18, 24, 58),
-        "sky_bot": (48, 58, 118),
-        "hill_far": (38, 46, 92),
-        "hill_near": (28, 36, 74),
-        "ground": (72, 82, 116),
-        "grass": (56, 189, 248),
-        "stars": True,
-    },
-}
-
 
 class PlatformerScene:
     """
@@ -73,12 +54,14 @@ class PlatformerScene:
     def __init__(self, director, layout, theme_name="sunny"):
         self.director = director
         self.layout = layout
+        self.theme_name = theme_name
         self.theme = THEMES.get(theme_name, THEMES["sunny"])
         self.tile_size = TILE_SIZE
 
         # World geometry & entities
         self.solids = []       # list of dicts: {rect, kind, used, bump_y}
-        self.oneways = []      # list of pygame.Rect
+        self.oneways = []      # list of pygame.Rect (collision rects unchanged)
+        self.oneway_roles = [] # parallel edge-cap tags: "single" | "left" | "mid" | "right"
         self.springs = []      # list of dicts: {rect, bounce_timer}
         self.coins = []        # list of dicts: {rect, base_y, phase}
         self.critters = []     # list of dicts: {rect, vx, alive, squash_timer}
@@ -135,6 +118,9 @@ class PlatformerScene:
         self.sprite_left = None
         self._sync_sprites()
 
+        # Pre-render static backdrop once for smooth Desktop & Emscripten/Web performance
+        self.backdrop_surface = build_backdrop_surface(self.theme, WIDTH, HEIGHT, HUD_HEIGHT)
+
         # Decorative parallax stars/clouds
         self.clouds = [(i * 260 + 80, 95 + (i % 3) * 42, 68 + (i % 2) * 24) for i in range(18)]
         self.stars = [
@@ -159,6 +145,7 @@ class PlatformerScene:
     def load_map(self):
         self.solids.clear()
         self.oneways.clear()
+        self.oneway_roles.clear()
         self.springs.clear()
         self.coins.clear()
         self.critters.clear()
@@ -185,6 +172,17 @@ class PlatformerScene:
                     })
                 elif ch == "=":
                     self.oneways.append(pygame.Rect(x, y, self.tile_size, 14))
+                    has_left = (c_idx > 0 and row[c_idx - 1] == "=")
+                    has_right = (c_idx + 1 < len(row) and row[c_idx + 1] == "=")
+                    if has_left and has_right:
+                        role = "mid"
+                    elif has_left:
+                        role = "right"
+                    elif has_right:
+                        role = "left"
+                    else:
+                        role = "single"
+                    self.oneway_roles.append(role)
                 elif ch == "^":
                     self.springs.append({
                         "rect": pygame.Rect(x + 4, y + 26, self.tile_size - 8, 24),
@@ -721,84 +719,26 @@ class PlatformerScene:
 
     # ---- Drawing ----
     def _draw_background(self, surface):
-        # Vertical sky gradient (fast banded strips)
-        top_c = self.theme["sky_top"]
-        bot_c = self.theme["sky_bot"]
-        bands = 16
-        band_h = (HEIGHT - HUD_HEIGHT) // bands + 1
-        for i in range(bands):
-            t = i / max(1, bands - 1)
-            col = (
-                int(top_c[0] + (bot_c[0] - top_c[0]) * t),
-                int(top_c[1] + (bot_c[1] - top_c[1]) * t),
-                int(top_c[2] + (bot_c[2] - top_c[2]) * t),
-            )
-            pygame.draw.rect(surface, col, (0, HUD_HEIGHT + i * band_h, WIDTH, band_h))
-
-        # Twinkling stars for night theme
-        if self.theme["stars"]:
-            for idx, (sx, sy, rad) in enumerate(self.stars):
-                if (self.tick // 20 + idx) % 5 != 0:
-                    pygame.draw.circle(surface, (245, 248, 255), (sx, sy), rad)
-
-        # Parallax clouds (0.2x speed)
-        for cx, cy, cw in self.clouds:
-            sx = int(cx - self.camera_x * 0.2)
-            if -120 < sx < WIDTH + 120:
-                cloud_col = (240, 248, 255) if not self.theme["stars"] else (86, 98, 152)
-                pygame.draw.ellipse(surface, cloud_col, (sx, cy, cw, 28))
-                pygame.draw.ellipse(surface, cloud_col, (sx + cw * 0.22, cy - 14, cw * 0.62, 30))
-
-        # Parallax distant hills (0.35x speed)
-        for i in range(-1, self.world_width // 240 + 3):
-            hx = int(i * 260 - self.camera_x * 0.35)
-            if -280 < hx < WIDTH + 280:
-                pygame.draw.ellipse(surface, self.theme["hill_far"], (hx, HEIGHT - 205, 310, 230))
-                pygame.draw.ellipse(surface, self.theme["hill_near"], (hx + 120, HEIGHT - 150, 250, 180))
+        draw_background(
+            surface,
+            self.theme,
+            self.backdrop_surface,
+            self.camera_x,
+            self.world_width,
+            self.clouds,
+            self.stars,
+            self.tick,
+            WIDTH,
+            HEIGHT,
+            HUD_HEIGHT,
+        )
 
     def _draw_school(self, surface, rect, lang, done):
         cam = int(self.camera_x)
         sr = rect.move(-cam, 0)
         if sr.right < -20 or sr.left > WIDTH + 20:
             return
-
-        body_col = (95, 108, 130) if done else ((37, 99, 235) if lang == "fr" else (220, 38, 72))
-        roof_col = (68, 78, 98) if done else ((30, 64, 175) if lang == "fr" else (159, 18, 57))
-
-        # Schoolhouse walls
-        pygame.draw.rect(surface, body_col, sr, border_radius=8)
-        pygame.draw.rect(surface, (255, 255, 255), sr, width=2, border_radius=8)
-
-        # Pitched roof
-        roof_pts = [
-            (sr.left - 10, sr.top + 8),
-            (sr.centerx, sr.top - 26),
-            (sr.right + 10, sr.top + 8),
-        ]
-        pygame.draw.polygon(surface, roof_col, roof_pts)
-        pygame.draw.polygon(surface, (255, 255, 255), roof_pts, width=2)
-
-        # Doorway
-        door = pygame.Rect(sr.centerx - 18, sr.bottom - 46, 36, 46)
-        door_col = (40, 48, 64) if done else (255, 214, 70)
-        pygame.draw.rect(surface, door_col, door, border_top_left_radius=12, border_top_right_radius=12)
-        pygame.draw.rect(surface, (45, 30, 15), door, width=2, border_top_left_radius=12, border_top_right_radius=12)
-
-        # Label sign
-        lbl = ("ÉCOLE OK" if done else "ÉCOLE FR") if lang == "fr" else ("SCHOOL OK" if done else "SCHOOL EN")
-        txt = FONT_TINY.render(lbl, True, (255, 255, 255))
-        surface.blit(txt, txt.get_rect(center=(sr.centerx, sr.top + 26)))
-
-        # Floating prompt when Pippa stands in front of an unfinished school
-        if not done and self.hovered_school == lang:
-            bob = int(math.sin(self.tick * 0.14) * 4)
-            prompt = "ENTRÉE / TAP !" if lang == "fr" else "ENTER / TAP!"
-            pill = pygame.Rect(0, 0, 150, 30)
-            pill.center = (sr.centerx, sr.top - 42 + bob)
-            pygame.draw.rect(surface, (20, 24, 38), pill, border_radius=10)
-            pygame.draw.rect(surface, (255, 204, 0), pill, width=2, border_radius=10)
-            pt = FONT_TINY.render(prompt, True, (255, 224, 80))
-            surface.blit(pt, pt.get_rect(center=pill.center))
+        draw_school(surface, self.theme, sr, lang, done, self.hovered_school, self.tick, FONT_TINY)
 
     def _draw_touch_controls(self, surface):
         if not self.show_touch_ui:
@@ -832,58 +772,26 @@ class PlatformerScene:
         if self.school_en_rect:
             self._draw_school(surface, self.school_en_rect, "en", self.director.school_en_done)
 
-        # 2. Goal Flagpole & Mini Castle
+        # 2. Goal Flagpole
         if self.flag_rect:
             fr = self.flag_rect.move(-cam, 0)
             if -80 < fr.right and fr.left < WIDTH + 120:
-                # Pole & golden finial
-                pygame.draw.rect(surface, (230, 235, 245), (fr.centerx - 4, fr.top, 8, fr.height))
-                pygame.draw.circle(surface, (255, 210, 40), (fr.centerx, fr.top), 11)
-                # Flag pennant
                 all_done = self.director.school_fr_done and self.director.school_en_done
-                flag_col = (34, 197, 94) if all_done else (255, 165, 30)
-                fy = int(self.flag_y)
-                pts = [(fr.centerx + 4, fy), (fr.centerx + 56, fy + 16), (fr.centerx + 4, fy + 34)]
-                pygame.draw.polygon(surface, flag_col, pts)
-                pygame.draw.polygon(surface, (255, 255, 255), pts, width=2)
+                draw_flagpole(surface, self.theme, fr, self.flag_y, all_done)
 
         # 3. Solid Blocks
         for tile in self.solids:
             r = tile["rect"].move(-cam, int(tile["bump_y"]))
             if r.right < 0 or r.left > WIDTH:
                 continue
-            kind = tile["kind"]
-            if kind == "ground":
-                pygame.draw.rect(surface, self.theme["ground"], r)
-                pygame.draw.rect(surface, self.theme["grass"], (r.x, r.y, r.w, 12))
-                pygame.draw.rect(surface, (0, 0, 0), r, width=1)
-            elif kind == "stone":
-                pygame.draw.rect(surface, (118, 126, 148), r, border_radius=4)
-                pygame.draw.rect(surface, (74, 82, 102), r, width=2, border_radius=4)
-            elif kind == "brick":
-                pygame.draw.rect(surface, (186, 86, 48), r, border_radius=3)
-                pygame.draw.line(surface, (120, 50, 26), (r.left, r.centery), (r.right, r.centery), 2)
-                pygame.draw.line(surface, (120, 50, 26), (r.centerx, r.top), (r.centerx, r.centery), 2)
-                pygame.draw.rect(surface, (100, 40, 20), r, width=2, border_radius=3)
-            elif kind == "question":
-                if tile["used"]:
-                    pygame.draw.rect(surface, (132, 108, 86), r, border_radius=5)
-                    pygame.draw.rect(surface, (82, 66, 52), r, width=2, border_radius=5)
-                else:
-                    glow = 200 + int(math.sin(self.tick * 0.12) * 35)
-                    pygame.draw.rect(surface, (255, glow, 30), r, border_radius=5)
-                    pygame.draw.rect(surface, (180, 110, 10), r, width=3, border_radius=5)
-                    q = FONT_MED.render("?", True, (110, 55, 0))
-                    surface.blit(q, q.get_rect(center=r.center))
+            draw_solid_tile(surface, self.theme, r, tile["kind"], tile["used"], self.tick, FONT_MED)
 
         # 4. One-way Floating Platforms
-        for plat in self.oneways:
+        for plat, role in zip(self.oneways, self.oneway_roles):
             pr = plat.move(-cam, 0)
             if pr.right < 0 or pr.left > WIDTH:
                 continue
-            pygame.draw.rect(surface, (218, 152, 68), pr, border_radius=6)
-            pygame.draw.rect(surface, (255, 224, 140), (pr.x + 2, pr.y + 2, pr.w - 4, 4), border_radius=3)
-            pygame.draw.rect(surface, (120, 74, 28), pr, width=2, border_radius=6)
+            draw_oneway_platform(surface, self.theme, pr, role)
 
         # 5. Spring Pads
         for sp in self.springs:
@@ -900,12 +808,7 @@ class PlatformerScene:
             cr = coin["rect"].move(-cam, 0)
             if cr.right < 0 or cr.left > WIDTH:
                 continue
-            bob = int(math.sin(self.tick * 0.1 + coin["phase"]) * 3)
-            w_scale = max(6, int(abs(math.cos(self.tick * 0.08 + coin["phase"])) * 20))
-            draw_r = pygame.Rect(0, 0, w_scale, 22)
-            draw_r.center = (cr.centerx, cr.centery + bob)
-            pygame.draw.ellipse(surface, (255, 212, 36), draw_r)
-            pygame.draw.ellipse(surface, (205, 138, 0), draw_r, width=2)
+            draw_coin(surface, self.theme, cr, coin["phase"], self.tick)
 
         # 7. Patrolling Critters
         for c in self.critters:
@@ -960,7 +863,7 @@ class PlatformerScene:
 
 
 # -------------------------------------------------------------
-# ISOLATED STANDALONE TEST HARNESS (python3 scene_platformer.py)
+# ISOLATED STANDALONE TEST HARNESS (python3 scene_platformer.py [theme])
 # -------------------------------------------------------------
 if __name__ == "__main__":
     from pippa_educational_retrogame import GameDirector, draw_persistent_hud, FPS
@@ -973,8 +876,11 @@ if __name__ == "__main__":
 
     director = GameDirector()
     worlds = load_worlds()
-    w1 = worlds.get("WORLD_1", {"layout": [], "theme": "sunny"})
-    scene = PlatformerScene(director, w1["layout"], theme_name=w1["theme"])
+    requested_theme = sys.argv[1].strip().lower() if len(sys.argv) > 1 else None
+    world_key = "WORLD_2" if requested_theme == "art_deco" and "WORLD_2" in worlds else "WORLD_1"
+    w_data = worlds.get(world_key, {"layout": [], "theme": "sunny"})
+    theme_to_run = requested_theme or w_data["theme"]
+    scene = PlatformerScene(director, w_data["layout"], theme_name=theme_to_run)
     director.overworld_scene = scene
     director.active_scene = scene
 

@@ -1,5 +1,12 @@
 import os
 
+# Optional per-world visual theme overrides (takes precedence over '// Theme:' in worlds.txt).
+# WORLD_1 stays classic ("sunny"), WORLD_2 uses "art_deco", and WORLD_3 uses "blueprint".
+WORLD_THEME_OVERRIDES = {
+    "WORLD_2": "art_deco",
+    "WORLD_3": "blueprint",
+}
+
 LEVELS = {
     1: {
         "title": "Level 1 - Sunny Meadow: Addition & La Fabrique des Mots",
@@ -14,7 +21,7 @@ LEVELS = {
         "num2_range": (4, 19),
     },
     2: {
-        "title": "Level 2 - Sunset Hills: Comparisons & Le Train des Phrases",
+        "title": "Level 2 - Art Deco Skyline: Comparisons & Le Train des Phrases",
         "overworld_type": "platformer",
         "world_id": "WORLD_2",
         "maze_id": "MAZE_B",
@@ -25,7 +32,7 @@ LEVELS = {
         "tiers": ["TIER_1", "TIER_2"],
     },
     3: {
-        "title": "Level 3 - Starlight Kingdom: Levers & French Sight Words",
+        "title": "Level 3 - Blueprint Studio: Levers & French Sight Words",
         "overworld_type": "platformer",
         "world_id": "WORLD_3",
         "maze_id": "MAZE_C",
@@ -117,5 +124,9 @@ def load_worlds(filepath="worlds.txt"):
             worlds[current_id] = {"layout": current_grid, "theme": current_theme}
     except Exception as e:
         print(f"Warning: Could not parse {filepath}: {e}")
+
+    for wid, override_theme in WORLD_THEME_OVERRIDES.items():
+        if wid in worlds and override_theme:
+            worlds[wid]["theme"] = override_theme
 
     return worlds
