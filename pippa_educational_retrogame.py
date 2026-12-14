@@ -1177,6 +1177,7 @@ class GameDirector:
         self.last_school = "en"
         self.player_name = "PIPPA"
         self.character_key = character_key
+        self.current_theme = "classic"
 
         self.practice_mode = False
         self.practice_lang = "fr"
@@ -1247,10 +1248,12 @@ class GameDirector:
         if overworld_type == "platformer" and self.worlds:
             world_id = cfg.get("world_id", "WORLD_1")
             w_data = self.worlds.get(world_id) or next(iter(self.worlds.values()))
+            self.current_theme = w_data.get("theme", "sunny")
             self.overworld_scene = PlatformerScene(
-                self, w_data["layout"], theme_name=w_data.get("theme", "sunny")
+                self, w_data["layout"], theme_name=self.current_theme
             )
         else:
+            self.current_theme = "classic"
             maze_id = cfg.get("maze_id", "MAZE_A")
             layout = self.mazes.get(maze_id) or next(iter(self.mazes.values()))
             self.overworld_scene = MazeScene(self, layout)

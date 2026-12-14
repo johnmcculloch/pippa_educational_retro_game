@@ -3,6 +3,13 @@ import random
 import os
 import sys
 from carry_mechanics import CarryManager
+from classroom_themes import (
+    get_classroom_theme,
+    build_classroom_backdrop,
+    draw_themed_panel,
+    draw_themed_block,
+    draw_themed_slot,
+)
 
 if not pygame.font.get_init():
     pygame.font.init()
@@ -35,11 +42,16 @@ class LetterBlock:
 
 class FrenchSpellingScene:
     def __init__(self, director, total_challenges=4, tier=["TIER_1", "TIER_2"],
-                 contexts_file="french_contexts.txt", words_file="mots_100.txt"):
+                 contexts_file="french_contexts.txt", words_file="mots_100.txt",
+                 theme_name=None):
         self.director = director
         self.language = "fr"
         self.remaining_challenges = total_challenges
         self.carry = CarryManager()
+
+        # Classroom theme & pre-baked backdrop
+        self.theme = get_classroom_theme(self.director, theme_name=theme_name)
+        self.backdrop = build_classroom_backdrop(self.theme, 900, 650, 50)
 
         if isinstance(tier, str):
             self.active_tiers = [tier]
@@ -336,61 +348,119 @@ class FrenchSpellingScene:
         self.director.speech.speak(f"Bravo ! {self.full_audio}", lang="fr")
 
     def draw(self, surface):
-        surface.fill(BG_COLOR)
+        # Cached themed classroom backdrop below the 50px HUD
+        surface.fill((18, 20, 28), (0, 0, 900, 50))
+        surface.blit(self.backdrop, (0, 50))
 
-        banner = FONT_MED.render("La Fabrique des Mots : Porte la lettre dans la case qui brille !", True, COLOR_ACCENT)
-        surface.blit(banner, banner.get_rect(center=(450, 72)))
+        # Top instruction header banner
+        header_rect = pygame.Rect(65, 56, 770, 38)
+        draw_themed_panel(surface, self.theme, header_rect, variant="header")
+        banner_str = "La Fabrique des Mots : Porte la lettre dans la case qui brille !"
+        b_font = FONT_MED if FONT_MED.size(banner_str)[0] <= 730 else FONT_SMALL
+        banner = b_font.render(banner_str, True, self.theme["text_primary"])
+        surface.blit(banner, banner.get_rect(center=header_rect.center))
 
+        # Context sentence line
         display_sent = self.sentence_template.replace("___", "[ ? ]" if self.state == "PLAYING" else self.target_word)
-        sent_surf = FONT_MED.render(display_sent, True, COLOR_TEXT_LIT)
-        surface.blit(sent_surf, sent_surf.get_rect(center=(450, 115)))
+        s_font = FONT_MED if FONT_MED.size(display_sent)[0] <= 820 else FONT_SMALL
+        sent_surf = s_font.render(display_sent, True, self.theme.get("gold_hi", self.theme["panel_accent"]))
+        surface.blit(sent_surf, sent_surf.get_rect(center=(450, 118)))
 
-        pygame.draw.rect(surface, COLOR_HINT, self.hint_rect, border_radius=8)
-        pygame.draw.rect(surface, COLOR_TEXT_LIT, self.hint_rect, width=2, border_radius=8)
-        h_txt = FONT_SMALL.render("Loupe (Indice)", True, COLOR_TEXT_LIT)
-        surface.blit(h_txt, h_txt.get_rect(center=self.hint_rect.center))
+        # Quota centered between the two helper pads
+        quota_str = f"Mots restants : {self.remaining_challenges}"
+        q_surf = FONT_SMALL.render(quota_str, True, self.theme["text_muted"])
+        surface.blit(q_surf, q_surf.get_rect(center=(450, 164)))
 
-        pygame.draw.rect(surface, (59, 130, 246), self.audio_rect, border_radius=8)
-        pygame.draw.rect(surface, COLOR_TEXT_LIT, self.audio_rect, width=2, border_radius=8)
-        a_txt = FONT_SMALL.render("ESPACE : Écouter", True, COLOR_TEXT_LIT)
-        surface.blit(a_txt, a_txt.get_rect(center=self.audio_rect.center))
+        # Loupe (Hint) & Audio replay pads
+        hint_state = "active" if self.hint_timer > 0 else "normal"
+        draw_themed_block(surface, self.theme, self.hint_rect, label="Loupe (Indice)", font=FONT_SMALL, state=hint_state)
+
+        audio_hovered = self.audio_rect.collidepoint(pygame.mouse.get_pos())
+        draw_themed_block(
+            surface, self.theme, self.audio_rect,
+            label="ESPACE : Écouter", font=FONT_SMALL,
+            state="active" if audio_hovered else "normal"
+        )
+
+        # Work card framing the spelling letter slots
+        card_rect = pygame.Rect(75, 222, 750, 110)
+        draw_themed_panel(surface, self.theme, card_rect, variant="card")
 
         active_slot = self.get_active_slot()
         for s in self.slots:
             r = s["rect"]
             if s["filled"]:
-                pygame.draw.rect(surface, (34, 197, 94), r, border_radius=10)
-                pygame.draw.rect(surface, COLOR_TEXT_LIT, r, width=2, border_radius=10)
-                ch_surf = FONT_BIG.render(s["char"], True, COLOR_TEXT_LIT)
-                surface.blit(ch_surf, ch_surf.get_rect(center=r.center))
+                draw_themed_block(surface, self.theme, r, label=s["char"], font=FONT_BIG, state="correct")
             elif s == active_slot:
-                pygame.draw.rect(surface, (55, 65, 95), r, border_radius=10)
-                pygame.draw.rect(surface, COLOR_ACCENT, r, width=4, border_radius=10)
+                draw_themed_slot(surface, self.theme, r, filled=False, highlighted=True)
                 if self.hint_timer > 0:
-                    ghost = FONT_BIG.render(s["char"], True, (130, 145, 180))
+                    ghost = FONT_BIG.render(s["char"], True, self.theme["text_muted"])
                     surface.blit(ghost, ghost.get_rect(center=r.center))
             else:
-                pygame.draw.rect(surface, (40, 45, 62), r, border_radius=10)
-                pygame.draw.rect(surface, COLOR_TARGET, r, width=2, border_radius=10)
+                draw_themed_slot(surface, self.theme, r, filled=False, highlighted=False)
                 if self.hint_timer > 0:
-                    ghost = FONT_BIG.render(s["char"], True, (100, 110, 140))
+                    ghost = FONT_BIG.render(s["char"], True, self.theme["text_muted"])
                     surface.blit(ghost, ghost.get_rect(center=r.center))
 
+        # Pushable letter blocks
+        carried = getattr(self.carry, "carried_block", None)
         for b in self.blocks:
-            pygame.draw.rect(surface, COLOR_TILE, b.rect, border_radius=10)
-            pygame.draw.rect(surface, COLOR_ACCENT, b.rect, width=2, border_radius=10)
-            txt = FONT_BIG.render(b.char, True, COLOR_TEXT_LIT)
-            surface.blit(txt, txt.get_rect(center=b.rect.center))
+            b_state = "active" if carried is b else "normal"
+            draw_themed_block(surface, self.theme, b.rect, label=b.char, font=FONT_BIG, state=b_state)
 
+        # Confetti particles
         for p in self.particles:
             pygame.draw.circle(surface, p["color"], (int(p["x"]), int(p["y"])), 5)
 
         self.carry.draw_carried_highlight(surface, self.player_rect)
         surface.blit(self.director.math_player_sprite, self.player_rect)
 
-        quota_str = f"Mots restants : {self.remaining_challenges}"
-        surface.blit(FONT_SMALL.render(quota_str, True, COLOR_TARGET), (710, 48))
-
+        # Feedback pill banner
         if self.feedback_msg:
-            f_surf = FONT_MED.render(self.feedback_msg, True, self.feedback_color)
-            surface.blit(f_surf, f_surf.get_rect(center=(450, 355)))
+            if self.feedback_color == COLOR_SUCCESS:
+                border_col, text_col = self.theme["ok_border"], self.theme["ok_text"]
+            elif self.feedback_color == COLOR_FEEDBACK:
+                border_col, text_col = self.theme["err_border"], self.theme["err_text"]
+            else:
+                border_col, text_col = self.theme["panel_border"], self.theme["text_primary"]
+
+            f_font = FONT_MED if FONT_MED.size(self.feedback_msg)[0] <= 780 else FONT_SMALL
+            f_surf = f_font.render(self.feedback_msg, True, text_col)
+            pill_w = min(840, max(360, f_surf.get_width() + 40))
+            pill_rect = pygame.Rect(0, 0, pill_w, 40)
+            pill_rect.center = (450, 366)
+            draw_themed_panel(surface, self.theme, pill_rect, variant="pill", border_override=border_col)
+            surface.blit(f_surf, f_surf.get_rect(center=pill_rect.center))
+
+
+# -------------------------------------------------------------
+# ISOLATED SCENE TEST HARNESS
+# Run: python3 scene_french_spelling.py [classic|art_deco|blueprint]
+# -------------------------------------------------------------
+if __name__ == "__main__":
+    from pippa_educational_retrogame import GameDirector, draw_persistent_hud
+    pygame.init()
+    screen = pygame.display.set_mode((900, 650))
+    pygame.display.set_caption("French Spelling Scene Test")
+    clock = pygame.time.Clock()
+
+    director = GameDirector("pippa")
+    TEST_THEME = sys.argv[1] if len(sys.argv) > 1 else "art_deco"
+    scene = FrenchSpellingScene(director, total_challenges=4, theme_name=TEST_THEME)
+    director.active_scene = scene
+    director.exit_school = lambda: print("Exited French spelling test!")
+
+    while True:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                director.speech.stop()
+                pygame.quit()
+                sys.exit()
+            director.handle_global_event(event)
+            scene.handle_event(event)
+
+        scene.update()
+        scene.draw(screen)
+        draw_persistent_hud(screen, director)
+        pygame.display.flip()
+        clock.tick(60)

@@ -2,12 +2,19 @@ import pygame
 import random
 import sys
 from carry_mechanics import CarryManager
+from classroom_themes import (
+    get_classroom_theme,
+    build_classroom_backdrop,
+    draw_themed_panel,
+    draw_themed_block,
+    draw_themed_slot,
+)
 
 # Ensure font subsystem is initialized
 if not pygame.font.get_init():
     pygame.font.init()
 
-# Color Palette
+# Color Palette (used for feedback state flags & fallbacks)
 BG_COLOR = (24, 26, 36)
 COLOR_TEXT_LIT = (255, 255, 255)
 COLOR_TEXT_DIM = (100, 110, 135)
@@ -76,12 +83,16 @@ class PushableBlock:
 
 
 class CompareScene:
-    def __init__(self, director, total_challenges=4, language=None, mode="operator"):
+    def __init__(self, director, total_challenges=4, language=None, mode="operator", theme_name=None):
         self.director = director
         self.language = language or getattr(director, "language", "en")
         self.mode = mode
         self.remaining_challenges = total_challenges
         self.carry = CarryManager()
+
+        # Classroom theme & pre-baked backdrop
+        self.theme = get_classroom_theme(self.director, theme_name=theme_name)
+        self.backdrop = build_classroom_backdrop(self.theme, 900, 650, 50)
 
         self.player_rect = pygame.Rect(100, 500, director.digit_w, director.digit_h)
         self.speed = 5
@@ -356,7 +367,13 @@ class CompareScene:
         self.director.speech.speak(spoken, lang=lang)
 
     def draw(self, surface):
-        surface.fill(BG_COLOR)
+        # Cached themed classroom backdrop below the 50px HUD
+        surface.fill((18, 20, 28), (0, 0, 900, 50))
+        surface.blit(self.backdrop, (0, 50))
+
+        # Top instruction banner
+        header_rect = pygame.Rect(65, 72, 770, 50)
+        draw_themed_panel(surface, self.theme, header_rect, variant="header")
 
         if self.mode == "operator":
             banner_txt = (
@@ -364,35 +381,42 @@ class CompareScene:
                 if self.language == "en"
                 else "Porte ou glisse le bon symbole (<, =, >) dans la case centrale !"
             )
-            banner = FONT_MED.render(banner_txt, True, COLOR_ACCENT)
-            surface.blit(banner, banner.get_rect(center=(450, 80)))
+            banner_font = FONT_MED if FONT_MED.size(banner_txt)[0] <= 730 else FONT_SMALL
+            banner = banner_font.render(banner_txt, True, self.theme["text_primary"])
+            surface.blit(banner, banner.get_rect(center=header_rect.center))
+
+            # Main work card framing the equation
+            card_rect = pygame.Rect(140, 158, 620, 204)
+            draw_themed_panel(surface, self.theme, card_rect, variant="card")
 
             # Numbers on either side
-            surf_num1 = FONT_BIG.render(str(self.num1), True, COLOR_TEXT_LIT)
-            surf_num2 = FONT_BIG.render(str(self.num2), True, COLOR_TEXT_LIT)
+            surf_num1 = FONT_BIG.render(str(self.num1), True, self.theme["text_primary"])
+            surf_num2 = FONT_BIG.render(str(self.num2), True, self.theme["text_primary"])
             surface.blit(surf_num1, surf_num1.get_rect(center=(270, 260)))
             surface.blit(surf_num2, surf_num2.get_rect(center=(630, 260)))
 
             # Target slot in the middle
-            slot_col = COLOR_SUCCESS if self.state == "SUCCESS" else (45, 52, 70)
-            pygame.draw.rect(surface, slot_col, self.slot_rect, border_radius=12)
-            pygame.draw.rect(surface, COLOR_ACCENT if self.state == "PLAYING" else COLOR_TEXT_LIT, self.slot_rect, width=3, border_radius=12)
-
             if self.state == "SUCCESS":
-                op_surf = FONT_BIG.render(self.correct_op, True, COLOR_TEXT_LIT)
-                surface.blit(op_surf, op_surf.get_rect(center=self.slot_rect.center))
+                draw_themed_block(
+                    surface, self.theme, self.slot_rect,
+                    label=self.correct_op, font=FONT_BIG, state="correct"
+                )
             else:
-                q_surf = FONT_BIG.render("?", True, COLOR_TEXT_DIM)
-                surface.blit(q_surf, q_surf.get_rect(center=self.slot_rect.center))
+                draw_themed_slot(
+                    surface, self.theme, self.slot_rect,
+                    label="?", font=FONT_BIG, filled=False, highlighted=True
+                )
 
             # Operator blocks
+            carried = getattr(self.carry, "carried_block", None)
             for b in self.blocks:
                 if self.state == "SUCCESS" and b.char == self.correct_op:
                     continue
-                pygame.draw.rect(surface, (37, 99, 235), b.rect, border_radius=10)
-                pygame.draw.rect(surface, COLOR_ACCENT, b.rect, width=2, border_radius=10)
-                txt = FONT_BIG.render(b.char, True, COLOR_TEXT_LIT)
-                surface.blit(txt, txt.get_rect(center=b.rect.center))
+                b_state = "active" if carried is b else "normal"
+                draw_themed_block(
+                    surface, self.theme, b.rect,
+                    label=b.char, font=FONT_BIG, state=b_state
+                )
 
             self.carry.draw_carried_highlight(surface, self.player_rect)
 
@@ -402,32 +426,32 @@ class CompareScene:
                 if self.language == "en"
                 else "Utilise les leviers +1 / -1 puis appuie sur ESPACE (ou touche la case) !"
             )
-            banner = FONT_MED.render(banner_txt, True, COLOR_ACCENT)
-            surface.blit(banner, banner.get_rect(center=(450, 80)))
+            banner_font = FONT_MED if FONT_MED.size(banner_txt)[0] <= 730 else FONT_SMALL
+            banner = banner_font.render(banner_txt, True, self.theme["text_primary"])
+            surface.blit(banner, banner.get_rect(center=header_rect.center))
+
+            # Main work card framing the equation & levers
+            card_rect = pygame.Rect(140, 130, 620, 260)
+            draw_themed_panel(surface, self.theme, card_rect, variant="card")
 
             left_val = self.player_num if self.adjust_side == "left" else self.num1
             right_val = self.num2 if self.adjust_side == "left" else self.player_num
 
             # Active adjustable box & levers
-            box_col = COLOR_SUCCESS if self.state == "SUCCESS" else (45, 58, 95)
-            pygame.draw.rect(surface, box_col, self.active_num_box, border_radius=12)
-            pygame.draw.rect(surface, COLOR_ACCENT, self.active_num_box, width=3, border_radius=12)
-
-            # Up / Down Lever Pads
-            pygame.draw.rect(surface, (34, 197, 94), self.lever_up_rect, border_radius=8)
-            pygame.draw.rect(surface, COLOR_TEXT_LIT, self.lever_up_rect, width=2, border_radius=8)
-            up_txt = FONT_MED.render("▲ +1", True, COLOR_TEXT_LIT)
-            surface.blit(up_txt, up_txt.get_rect(center=self.lever_up_rect.center))
-
-            pygame.draw.rect(surface, (239, 68, 68), self.lever_down_rect, border_radius=8)
-            pygame.draw.rect(surface, COLOR_TEXT_LIT, self.lever_down_rect, width=2, border_radius=8)
-            dn_txt = FONT_MED.render("▼ -1", True, COLOR_TEXT_LIT)
-            surface.blit(dn_txt, dn_txt.get_rect(center=self.lever_down_rect.center))
+            box_state = "correct" if self.state == "SUCCESS" else "active"
+            draw_themed_block(surface, self.theme, self.active_num_box, state=box_state)
+            draw_themed_block(surface, self.theme, self.lever_up_rect, label="▲ +1", font=FONT_MED, state="correct")
+            draw_themed_block(surface, self.theme, self.lever_down_rect, label="▼ -1", font=FONT_MED, state="wrong")
 
             # Render Left Number, Center Operator, Right Number
-            s_left = FONT_BIG.render(str(left_val), True, COLOR_TEXT_LIT)
-            s_op = FONT_BIG.render(self.correct_op, True, COLOR_ACCENT)
-            s_right = FONT_BIG.render(str(right_val), True, COLOR_TEXT_LIT)
+            active_txt_col = self.theme["ok_text"] if self.state == "SUCCESS" else self.theme["active_text"]
+            left_col = active_txt_col if self.adjust_side == "left" else self.theme["text_primary"]
+            right_col = active_txt_col if self.adjust_side == "right" else self.theme["text_primary"]
+            op_col = self.theme.get("gold_hi", self.theme["panel_accent"])
+
+            s_left = FONT_BIG.render(str(left_val), True, left_col)
+            s_op = FONT_BIG.render(self.correct_op, True, op_col)
+            s_right = FONT_BIG.render(str(right_val), True, right_col)
 
             surface.blit(s_left, s_left.get_rect(center=(270, 260)))
             surface.blit(s_op, s_op.get_rect(center=(450, 260)))
@@ -436,22 +460,31 @@ class CompareScene:
         # Player sprite
         surface.blit(self.director.math_player_sprite, self.player_rect)
 
-        # Challenge quota banner
+        # Challenge quota indicator
         quota_str = (
             f"Challenges left: {self.remaining_challenges}"
             if self.language == "en"
             else f"Objectif : encore {self.remaining_challenges}"
         )
-        surface.blit(FONT_SMALL.render(quota_str, True, COLOR_TARGET), (680, 52))
+        q_surf = FONT_SMALL.render(quota_str, True, self.theme["text_muted"])
+        surface.blit(q_surf, (880 - q_surf.get_width(), 52))
 
-        # Feedback banner
+        # Feedback pill banner
         if self.feedback_msg:
-            f_surf = FONT_MED.render(self.feedback_msg, True, self.feedback_color)
-            surface.blit(f_surf, f_surf.get_rect(center=(450, 415)))
+            is_ok = (self.feedback_color == COLOR_SUCCESS)
+            border_col = self.theme["ok_border"] if is_ok else self.theme["err_border"]
+            text_col = self.theme["ok_text"] if is_ok else self.theme["err_text"]
+            f_surf = FONT_MED.render(self.feedback_msg, True, text_col)
+            pill_w = max(360, f_surf.get_width() + 44)
+            pill_rect = pygame.Rect(0, 0, pill_w, 46)
+            pill_rect.center = (450, 415)
+            draw_themed_panel(surface, self.theme, pill_rect, variant="pill", border_override=border_col)
+            surface.blit(f_surf, f_surf.get_rect(center=pill_rect.center))
 
 
 # -------------------------------------------------------------
 # ISOLATED SCENE TEST HARNESS
+# Run: python3 scene_compare.py [classic|art_deco|blueprint]
 # -------------------------------------------------------------
 if __name__ == "__main__":
     from pippa_educational_retrogame import GameDirector, draw_persistent_hud
@@ -462,8 +495,11 @@ if __name__ == "__main__":
 
     director = GameDirector("pippa")
     TEST_MODE = "operator"  # Switch between "operator" or "adjust_number"
+    TEST_THEME = sys.argv[1] if len(sys.argv) > 1 else "art_deco"
     director.language = "en"
-    scene = CompareScene(director, total_challenges=8, language="en", mode=TEST_MODE)
+    scene = CompareScene(
+        director, total_challenges=8, language="en", mode=TEST_MODE, theme_name=TEST_THEME
+    )
     director.active_scene = scene
 
     director.exit_school = lambda: print("Exited school! Test finished.")

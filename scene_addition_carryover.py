@@ -2,11 +2,18 @@ import pygame
 import random
 import sys
 from carry_mechanics import CarryManager
+from classroom_themes import (
+    get_classroom_theme,
+    build_classroom_backdrop,
+    draw_themed_panel,
+    draw_themed_block,
+    draw_themed_slot,
+)
 
 if not pygame.font.get_init():
     pygame.font.init()
 
-# Color Palette
+# Color Palette (used for feedback state flags & fallbacks)
 BG_COLOR = (24, 26, 36)
 COLOR_TEXT_LIT = (255, 255, 255)
 COLOR_TEXT_DIM = (100, 110, 135)
@@ -83,12 +90,16 @@ class CarryDigitBlock:
 
 class AdditionCarryoverScene:
     def __init__(self, director, total_challenges=4, language=None,
-                 num1_range=(10, 29), num2_range=(6, 29)):
+                 num1_range=(10, 29), num2_range=(6, 29), theme_name=None):
         self.director = director
         self.language = language or getattr(director, "language", "en")
         self.remaining_challenges = total_challenges
         self.num1_range = num1_range
         self.num2_range = num2_range
+
+        # Classroom theme & pre-baked backdrop
+        self.theme = get_classroom_theme(self.director, theme_name=theme_name)
+        self.backdrop = build_classroom_backdrop(self.theme, 900, 650, 50)
 
         self.carry = CarryManager()
         self.tile_w = max(48, director.digit_w)
@@ -376,7 +387,9 @@ class AdditionCarryoverScene:
             )
 
     def draw(self, surface):
-        surface.fill(BG_COLOR)
+        # Cached themed classroom backdrop below the 50px HUD
+        surface.fill((18, 20, 28), (0, 0, 900, 50))
+        surface.blit(self.backdrop, (0, 50))
         lang = self.language
 
         # Top instructional banner
@@ -392,37 +405,50 @@ class AdditionCarryoverScene:
             banner_str = ""
 
         if banner_str:
-            b_surf = FONT_MED.render(banner_str, True, COLOR_ACCENT)
-            surface.blit(b_surf, b_surf.get_rect(center=(450, 75)))
+            header_rect = pygame.Rect(65, 56, 770, 38)
+            draw_themed_panel(surface, self.theme, header_rect, variant="header")
+            b_font = FONT_MED if FONT_MED.size(banner_str)[0] <= 730 else FONT_SMALL
+            b_surf = b_font.render(banner_str, True, self.theme["text_primary"])
+            surface.blit(b_surf, b_surf.get_rect(center=header_rect.center))
 
         # Quota counter
-        q_surf = FONT_SMALL.render(tr("quota", lang, n=self.remaining_challenges), True, COLOR_TARGET)
-        surface.blit(q_surf, (690, 48))
+        q_surf = FONT_SMALL.render(tr("quota", lang, n=self.remaining_challenges), True, self.theme["text_muted"])
+        surface.blit(q_surf, (880 - q_surf.get_width(), 102))
 
         # Horizontal Presentation Phase
         if self.state == STATE_INTRO_HORIZONTAL:
+            card_rect = pygame.Rect(180, 200, 540, 160)
+            draw_themed_panel(surface, self.theme, card_rect, variant="card")
             eq_str = f"{self.num1}  +  {self.num2}  =  ?"
-            eq_surf = FONT_BIG.render(eq_str, True, COLOR_TEXT_LIT)
-            surface.blit(eq_surf, eq_surf.get_rect(center=(450, 280)))
+            eq_surf = FONT_BIG.render(eq_str, True, self.theme["text_primary"])
+            surface.blit(eq_surf, eq_surf.get_rect(center=card_rect.center))
             surface.blit(self.director.math_player_sprite, self.player_rect)
             return
+
+        # Work card framing the stacked column
+        card_rect = pygame.Rect(295, 96, 270, 334)
+        draw_themed_panel(surface, self.theme, card_rect, variant="card")
 
         # Stacked Column Layout
         u_active = (self.state == STATE_GUESS_UNITS)
         t_active = (self.state == STATE_GUESS_TENS)
 
-        u_col = COLOR_ACCENT if u_active else COLOR_TEXT_LIT
-        t_col = COLOR_ACCENT if t_active else (COLOR_TEXT_LIT if self.has_tens_column else COLOR_TEXT_DIM)
+        accent_col = self.theme.get("gold_hi", self.theme["panel_accent"])
+        u_col = accent_col if u_active else self.theme["text_primary"]
+        t_col = accent_col if t_active else (self.theme["text_primary"] if self.has_tens_column else self.theme["text_muted"])
 
         # Carry Slot at Top of Tens Column
         if self.needs_carry or self.carry_placed:
-            slot_bg = COLOR_SUCCESS if self.carry_placed else (45, 52, 70)
-            slot_border = COLOR_ACCENT if self.state == STATE_CARRY_BLOCK else COLOR_TARGET
-            pygame.draw.rect(surface, slot_bg, self.carry_slot, border_radius=10)
-            pygame.draw.rect(surface, slot_border, self.carry_slot, width=3, border_radius=10)
             if self.carry_placed:
-                c_surf = FONT_BIG.render("1", True, COLOR_TEXT_LIT)
-                surface.blit(c_surf, c_surf.get_rect(center=self.carry_slot.center))
+                draw_themed_block(
+                    surface, self.theme, self.carry_slot,
+                    label="1", font=FONT_BIG, state="correct"
+                )
+            else:
+                draw_themed_slot(
+                    surface, self.theme, self.carry_slot,
+                    filled=False, highlighted=(self.state == STATE_CARRY_BLOCK)
+                )
 
         # Row 1 (num1)
         if self.t1 > 0:
@@ -432,7 +458,7 @@ class AdditionCarryoverScene:
         surface.blit(s_u1, s_u1.get_rect(center=(self.units_x, self.row1_y)))
 
         # Row 2 (+ num2)
-        s_plus = FONT_BIG.render("+", True, COLOR_ACCENT)
+        s_plus = FONT_BIG.render("+", True, accent_col)
         surface.blit(s_plus, s_plus.get_rect(center=(self.tens_x - 65, self.row2_y)))
         if self.t2 > 0:
             s_t2 = FONT_BIG.render(str(self.t2), True, t_col)
@@ -441,52 +467,32 @@ class AdditionCarryoverScene:
         surface.blit(s_u2, s_u2.get_rect(center=(self.units_x, self.row2_y)))
 
         # Horizontal Equals Bar
-        pygame.draw.line(surface, COLOR_TEXT_LIT, (self.tens_x - 80, 325), (self.units_x + 45, 325), 4)
+        pygame.draw.line(surface, self.theme["panel_border"], (self.tens_x - 80, 325), (self.units_x + 45, 325), 4)
 
         # Units Answer Slot
         u_box = pygame.Rect(0, 0, 68, 68)
         u_box.center = (self.units_x, self.answer_y)
-        pygame.draw.rect(surface, (40, 48, 68), u_box, border_radius=10)
-        pygame.draw.rect(surface, COLOR_ACCENT if u_active else COLOR_TARGET, u_box, width=3 if u_active else 2, border_radius=10)
-
         shown_unit = self.unit_guess if self.state == STATE_GUESS_UNITS else self.unit_digit_final
-        u_ans_surf = FONT_BIG.render(str(shown_unit), True, COLOR_ACCENT if u_active else COLOR_TEXT_LIT)
-        surface.blit(u_ans_surf, u_ans_surf.get_rect(center=u_box.center))
+        u_state = "active" if u_active else ("correct" if self.state in (STATE_SUCCESS, STATE_DISMISSED) else "normal")
+        draw_themed_block(surface, self.theme, u_box, label=str(shown_unit), font=FONT_BIG, state=u_state)
 
         # Tens Answer Slot
         if self.has_tens_column and self.state in (STATE_GUESS_TENS, STATE_SUCCESS, STATE_DISMISSED):
             t_box = pygame.Rect(0, 0, 68, 68)
             t_box.center = (self.tens_x, self.answer_y)
-            pygame.draw.rect(surface, (40, 48, 68), t_box, border_radius=10)
-            pygame.draw.rect(surface, COLOR_ACCENT if t_active else COLOR_SUCCESS, t_box, width=3 if t_active else 2, border_radius=10)
-
             t_str = str(self.tens_guess) if self.state == STATE_GUESS_TENS else str(self.actual_tens_sum)
-            t_ans_surf = FONT_BIG.render(t_str, True, COLOR_ACCENT if t_active else COLOR_TEXT_LIT)
-            surface.blit(t_ans_surf, t_ans_surf.get_rect(center=t_box.center))
+            t_state = "active" if t_active else "correct"
+            draw_themed_block(surface, self.theme, t_box, label=t_str, font=FONT_BIG, state=t_state)
 
         # Draw on-screen +1 / -1 / OK touch buttons when guessing digits
         if self.state in (STATE_GUESS_UNITS, STATE_GUESS_TENS):
-            pygame.draw.rect(surface, (34, 197, 94), self.btn_up_rect, border_radius=8)
-            pygame.draw.rect(surface, COLOR_TEXT_LIT, self.btn_up_rect, width=2, border_radius=8)
-            up_s = FONT_MED.render("▲ +1", True, COLOR_TEXT_LIT)
-            surface.blit(up_s, up_s.get_rect(center=self.btn_up_rect.center))
-
-            pygame.draw.rect(surface, (239, 68, 68), self.btn_down_rect, border_radius=8)
-            pygame.draw.rect(surface, COLOR_TEXT_LIT, self.btn_down_rect, width=2, border_radius=8)
-            dn_s = FONT_MED.render("▼ -1", True, COLOR_TEXT_LIT)
-            surface.blit(dn_s, dn_s.get_rect(center=self.btn_down_rect.center))
-
-            pygame.draw.rect(surface, (59, 130, 246), self.btn_ok_rect, border_radius=8)
-            pygame.draw.rect(surface, COLOR_ACCENT, self.btn_ok_rect, width=2, border_radius=8)
-            ok_s = FONT_MED.render("OK", True, COLOR_TEXT_LIT)
-            surface.blit(ok_s, ok_s.get_rect(center=self.btn_ok_rect.center))
+            draw_themed_block(surface, self.theme, self.btn_up_rect, label="▲ +1", font=FONT_MED, state="correct")
+            draw_themed_block(surface, self.theme, self.btn_down_rect, label="▼ -1", font=FONT_MED, state="wrong")
+            draw_themed_block(surface, self.theme, self.btn_ok_rect, label="OK", font=FONT_MED, state="active")
 
         # Draw Carry Digit Block & CarryManager highlights
         for b in self.blocks:
-            pygame.draw.rect(surface, COLOR_CARRY, b.rect, border_radius=10)
-            pygame.draw.rect(surface, COLOR_ACCENT, b.rect, width=3, border_radius=10)
-            b_txt = FONT_BIG.render(b.char, True, COLOR_TEXT_LIT)
-            surface.blit(b_txt, b_txt.get_rect(center=b.rect.center))
+            draw_themed_block(surface, self.theme, b.rect, label=b.char, font=FONT_BIG, state="active")
 
         if self.state == STATE_CARRY_BLOCK:
             self.carry.draw_carried_highlight(surface, self.player_rect)
@@ -494,14 +500,27 @@ class AdditionCarryoverScene:
         # Draw Hero Sprite
         surface.blit(self.director.math_player_sprite, self.player_rect)
 
-        # Feedback Banner
+        # Feedback Pill Banner
         if self.feedback_msg and (self.feedback_timer > 0 or self.state in (STATE_CARRY_BLOCK, STATE_SUCCESS, STATE_DISMISSED)):
-            f_surf = FONT_MED.render(self.feedback_msg, True, self.feedback_color)
-            surface.blit(f_surf, f_surf.get_rect(center=(450, 585)))
+            if self.feedback_color == COLOR_SUCCESS:
+                border_col, text_col = self.theme["ok_border"], self.theme["ok_text"]
+            elif self.feedback_color == COLOR_FEEDBACK:
+                border_col, text_col = self.theme["err_border"], self.theme["err_text"]
+            else:
+                border_col, text_col = self.theme["panel_border"], self.theme["text_primary"]
+
+            f_font = FONT_MED if FONT_MED.size(self.feedback_msg)[0] <= 800 else FONT_SMALL
+            f_surf = f_font.render(self.feedback_msg, True, text_col)
+            pill_w = min(840, max(360, f_surf.get_width() + 40))
+            pill_rect = pygame.Rect(0, 0, pill_w, 44)
+            pill_rect.center = (450, 585)
+            draw_themed_panel(surface, self.theme, pill_rect, variant="pill", border_override=border_col)
+            surface.blit(f_surf, f_surf.get_rect(center=pill_rect.center))
 
 
 # -------------------------------------------------------------
 # ISOLATED SCENE TEST HARNESS
+# Run: python3 scene_addition_carryover.py [classic|art_deco|blueprint]
 # -------------------------------------------------------------
 if __name__ == "__main__":
     from pippa_educational_retrogame import GameDirector, draw_persistent_hud
@@ -512,7 +531,8 @@ if __name__ == "__main__":
 
     director = GameDirector("pippa")
     director.language = "en"
-    scene = AdditionCarryoverScene(director, total_challenges=4, language="en")
+    TEST_THEME = sys.argv[1] if len(sys.argv) > 1 else "art_deco"
+    scene = AdditionCarryoverScene(director, total_challenges=4, language="en", theme_name=TEST_THEME)
     director.active_scene = scene
     director.exit_school = lambda: print("Exited addition school test!")
 

@@ -3,6 +3,13 @@ import random
 import os
 import sys
 from carry_mechanics import CarryManager
+from classroom_themes import (
+    get_classroom_theme,
+    build_classroom_backdrop,
+    draw_themed_panel,
+    draw_themed_block,
+    draw_themed_slot,
+)
 
 if not pygame.font.get_init():
     pygame.font.init()
@@ -42,11 +49,15 @@ class FrenchSentenceTrainScene:
     (or touch-drags) scrambled word-carriages onto the train track in syntactic order!
     """
     def __init__(self, director, total_challenges=4, tier=["TIER_1", "TIER_2"],
-                 contexts_file="french_contexts.txt"):
+                 contexts_file="french_contexts.txt", theme_name=None):
         self.director = director
         self.language = "fr"
         self.remaining_challenges = total_challenges
         self.carry = CarryManager()
+
+        # Classroom theme & pre-baked backdrop
+        self.theme = get_classroom_theme(self.director, theme_name=theme_name)
+        self.backdrop = build_classroom_backdrop(self.theme, 900, 650, 50)
 
         if isinstance(tier, str):
             self.active_tiers = [tier]
@@ -56,7 +67,7 @@ class FrenchSentenceTrainScene:
         self.player_rect = pygame.Rect(430, 560, director.digit_w, director.digit_h)
         self.speed = 5
 
-        self.audio_rect = pygame.Rect(690, 95, 175, 42)
+        self.audio_rect = pygame.Rect(690, 98, 175, 42)
         self.audio_cooldown = 0
 
         self.sentences = self.load_sentences(contexts_file, self.active_tiers)
@@ -174,7 +185,6 @@ class FrenchSentenceTrainScene:
         if not active_slot:
             return
 
-        # Case-insensitive or exact match check
         if carriage.word == active_slot["word"]:
             active_slot["filled"] = True
             if carriage in self.carriages:
@@ -286,63 +296,82 @@ class FrenchSentenceTrainScene:
         )
 
     def draw(self, surface):
-        surface.fill(BG_COLOR)
+        # Cached themed classroom backdrop below the 50px HUD
+        surface.fill((18, 20, 28), (0, 0, 900, 50))
+        surface.blit(self.backdrop, (0, 50))
 
-        banner = FONT_MED.render("Le Train des Phrases : Porte ou glisse chaque mot dans l'ordre !", True, COLOR_ACCENT)
-        surface.blit(banner, banner.get_rect(center=(450, 68)))
+        # Top instruction header banner
+        header_rect = pygame.Rect(65, 54, 770, 36)
+        draw_themed_panel(surface, self.theme, header_rect, variant="header")
+        banner_str = "Le Train des Phrases : Porte ou glisse chaque mot dans l'ordre !"
+        b_font = FONT_MED if FONT_MED.size(banner_str)[0] <= 730 else FONT_SMALL
+        banner = b_font.render(banner_str, True, self.theme["text_primary"])
+        surface.blit(banner, banner.get_rect(center=header_rect.center))
 
-        # Replay audio button
-        pygame.draw.rect(surface, COLOR_AUDIO_BTN, self.audio_rect, border_radius=8)
-        pygame.draw.rect(surface, COLOR_TEXT_LIT, self.audio_rect, width=2, border_radius=8)
-        a_txt = FONT_SMALL.render("ESPACE / Touch : Son", True, COLOR_TEXT_LIT)
-        surface.blit(a_txt, a_txt.get_rect(center=self.audio_rect.center))
+        # Quota indicator & Replay audio button
+        quota_str = f"Trains restants : {self.remaining_challenges}"
+        surface.blit(FONT_SMALL.render(quota_str, True, self.theme["text_muted"]), (40, 108))
 
-        # Draw wooden railway track
-        pygame.draw.line(surface, (120, 113, 108), (15, 252), (885, 252), 5)
+        audio_hovered = self.audio_rect.collidepoint(pygame.mouse.get_pos())
+        draw_themed_block(
+            surface, self.theme, self.audio_rect,
+            label="ESPACE / Touch : Son", font=FONT_SMALL,
+            state="active" if audio_hovered else "normal"
+        )
+
+        # Railway track with sleepers
+        rail_col = self.theme.get("gold_mid", self.theme["panel_border"])
+        tie_col = self.theme["slot_border"]
+        for tx in range(28, 875, 24):
+            pygame.draw.line(surface, tie_col, (tx, 250), (tx, 260), 3)
+        pygame.draw.line(surface, rail_col, (15, 252), (885, 252), 4)
 
         # Draw Locomotive
         loco_r = self.loco_rect.move(self.train_offset_x, 0)
-        pygame.draw.rect(surface, COLOR_ENGINE, loco_r, border_radius=10)
-        pygame.draw.rect(surface, COLOR_ACCENT, loco_r, width=3, border_radius=10)
-        l_txt = FONT_SMALL.render("LOCO", True, COLOR_TEXT_LIT)
-        surface.blit(l_txt, l_txt.get_rect(center=loco_r.center))
+        draw_themed_block(surface, self.theme, loco_r, label="LOCO", font=FONT_SMALL, state="wrong")
 
         # Draw word slots along the track
         active_slot = self.get_active_slot()
         for s in self.slots:
             r = s["rect"].move(self.train_offset_x, 0)
             if s["filled"]:
-                pygame.draw.rect(surface, COLOR_SUCCESS, r, border_radius=8)
-                pygame.draw.rect(surface, COLOR_TEXT_LIT, r, width=2, border_radius=8)
-                w_surf = FONT_MED.render(s["word"], True, COLOR_TEXT_LIT)
-                surface.blit(w_surf, w_surf.get_rect(center=r.center))
+                draw_themed_block(surface, self.theme, r, label=s["word"], font=FONT_MED, state="correct")
             elif s == active_slot:
-                pygame.draw.rect(surface, (55, 65, 95), r, border_radius=8)
-                pygame.draw.rect(surface, COLOR_ACCENT, r, width=4, border_radius=8)
-                q_surf = FONT_MED.render("?", True, COLOR_ACCENT)
-                surface.blit(q_surf, q_surf.get_rect(center=r.center))
+                draw_themed_slot(surface, self.theme, r, label="?", font=FONT_MED, filled=False, highlighted=True)
             else:
-                pygame.draw.rect(surface, (38, 44, 60), r, border_radius=8)
-                pygame.draw.rect(surface, COLOR_TARGET, r, width=2, border_radius=8)
+                draw_themed_slot(surface, self.theme, r, filled=False, highlighted=False)
 
         # Draw word carriages in the yard (and the one carried overhead)
+        carried = getattr(self.carry, "carried_block", None)
         for c in self.carriages:
-            pygame.draw.rect(surface, COLOR_CARRIAGE, c.rect, border_radius=8)
-            pygame.draw.rect(surface, COLOR_ACCENT, c.rect, width=2, border_radius=8)
-            txt = FONT_MED.render(c.word, True, COLOR_TEXT_LIT)
-            surface.blit(txt, txt.get_rect(center=c.rect.center))
+            c_state = "active" if carried is c else "normal"
+            draw_themed_block(surface, self.theme, c.rect, label=c.word, font=FONT_MED, state=c_state)
 
         self.carry.draw_carried_highlight(surface, self.player_rect)
         surface.blit(self.director.math_player_sprite, self.player_rect)
 
-        quota_str = f"Trains restants : {self.remaining_challenges}"
-        surface.blit(FONT_SMALL.render(quota_str, True, COLOR_TARGET), (40, 105))
-
+        # Feedback pill banner
         if self.feedback_msg:
-            f_surf = FONT_MED.render(self.feedback_msg, True, self.feedback_color)
-            surface.blit(f_surf, f_surf.get_rect(center=(450, 320)))
+            if self.feedback_color == COLOR_SUCCESS:
+                border_col, text_col = self.theme["ok_border"], self.theme["ok_text"]
+            elif self.feedback_color == COLOR_FEEDBACK:
+                border_col, text_col = self.theme["err_border"], self.theme["err_text"]
+            else:
+                border_col, text_col = self.theme["panel_border"], self.theme["text_primary"]
+
+            f_font = FONT_MED if FONT_MED.size(self.feedback_msg)[0] <= 780 else FONT_SMALL
+            f_surf = f_font.render(self.feedback_msg, True, text_col)
+            pill_w = min(840, max(360, f_surf.get_width() + 40))
+            pill_rect = pygame.Rect(0, 0, pill_w, 40)
+            pill_rect.center = (450, 320)
+            draw_themed_panel(surface, self.theme, pill_rect, variant="pill", border_override=border_col)
+            surface.blit(f_surf, f_surf.get_rect(center=pill_rect.center))
 
 
+# -------------------------------------------------------------
+# ISOLATED SCENE TEST HARNESS
+# Run: python3 scene_french_sentence.py [classic|art_deco|blueprint]
+# -------------------------------------------------------------
 if __name__ == "__main__":
     from pippa_educational_retrogame import GameDirector, draw_persistent_hud
     pygame.init()
@@ -352,7 +381,10 @@ if __name__ == "__main__":
 
     director = GameDirector("pippa")
     director.language = "fr"
-    scene = FrenchSentenceTrainScene(director, total_challenges=4, tier=["TIER_1", "TIER_2"])
+    TEST_THEME = sys.argv[1] if len(sys.argv) > 1 else "art_deco"
+    scene = FrenchSentenceTrainScene(
+        director, total_challenges=4, tier=["TIER_1", "TIER_2"], theme_name=TEST_THEME
+    )
     director.active_scene = scene
     director.exit_school = lambda: print("Finished Train School!")
 
