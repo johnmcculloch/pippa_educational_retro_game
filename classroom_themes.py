@@ -73,7 +73,7 @@ CLASSROOM_THEMES = {
     },
     "blueprint": {
         "style": "blueprint",
-        "bg_top": (18, 62, 116),        # Deep Prussian cyanotype (~#164882)
+        "bg_top": (18, 62, 116),
         "bg_bot": (24, 78, 138),
         "grid_minor": (30, 86, 146),
         "grid_major": (46, 112, 178),
@@ -106,6 +106,76 @@ CLASSROOM_THEMES = {
         "slot_border": (128, 192, 240),
         "slot_hi_border": (255, 224, 86),
     },
+    "karateka": {
+        "style": "karateka",
+        "bg_top": (26, 22, 42),         # Apple II twilight indigo
+        "bg_bot": (44, 30, 48),
+        "shoji_paper": (56, 46, 58),
+        "shoji_wood": (24, 16, 20),
+        "timber_dark": (34, 22, 18),
+        "timber_mid": (74, 46, 32),
+        "vermilion": (196, 52, 44),
+        "vermilion_hi": (236, 94, 74),
+        "tatami_fill": (62, 58, 42),
+        "tatami_line": (96, 88, 60),
+        "gold_hi": (244, 212, 126),
+        "panel_bg": (30, 22, 26),
+        "panel_border": (212, 64, 52),
+        "panel_accent": (244, 212, 126),
+        "text_primary": (250, 240, 220),
+        "text_muted": (198, 178, 152),
+        "block_bg": (64, 42, 34),
+        "block_border": (236, 196, 124),
+        "block_hi": (196, 52, 44),
+        "block_text": (252, 244, 224),
+        "active_bg": (196, 52, 44),
+        "active_border": (255, 228, 148),
+        "active_text": (255, 248, 228),
+        "ok_bg": (46, 124, 84),
+        "ok_border": (188, 242, 196),
+        "ok_text": (248, 255, 244),
+        "err_bg": (132, 28, 34),
+        "err_border": (255, 164, 152),
+        "err_text": (255, 236, 230),
+        "slot_bg": (22, 16, 22),
+        "slot_border": (164, 118, 76),
+        "slot_hi_border": (244, 212, 126),
+    },
+    "retro_crt": {
+        "style": "retro_crt",
+        "bg_top": (10, 14, 18),         # Deep obsidian CRT glass
+        "bg_bot": (14, 20, 24),
+        "scanline": (6, 10, 12),
+        "grid_faint": (18, 36, 42),
+        "phosphor_hi": (64, 236, 196),  # Crisp phosphor teal
+        "phosphor_mid": (32, 148, 128),
+        "phosphor_dim": (20, 74, 68),
+        "amber_hi": (255, 196, 68),     # Vintage amber accent
+        "amber_dim": (138, 92, 24),
+        "gold_hi": (255, 196, 68),
+        "floor_fill": (12, 18, 22),
+        "panel_bg": (10, 18, 22),
+        "panel_border": (64, 236, 196),
+        "panel_accent": (255, 196, 68),
+        "text_primary": (218, 255, 244),
+        "text_muted": (110, 188, 174),
+        "block_bg": (16, 34, 40),
+        "block_border": (64, 236, 196),
+        "block_hi": (32, 118, 104),
+        "block_text": (224, 255, 246),
+        "active_bg": (58, 42, 14),
+        "active_border": (255, 196, 68),
+        "active_text": (255, 230, 148),
+        "ok_bg": (14, 68, 52),
+        "ok_border": (82, 255, 168),
+        "ok_text": (218, 255, 232),
+        "err_bg": (68, 18, 28),
+        "err_border": (255, 96, 118),
+        "err_text": (255, 214, 222),
+        "slot_bg": (8, 14, 18),
+        "slot_border": (36, 134, 118),
+        "slot_hi_border": (255, 196, 68),
+    },
 }
 
 # Maps platformer theme names to classroom theme keys
@@ -116,6 +186,10 @@ _THEME_ALIAS = {
     "classic": "classic",
     "art_deco": "art_deco",
     "blueprint": "blueprint",
+    "karateka": "karateka",
+    "retro_crt": "retro_crt",
+    "retro_dark": "retro_crt",
+    "amber_terminal": "retro_crt",
 }
 
 
@@ -145,14 +219,6 @@ def _lerp_color(c1, c2, t):
         int(c1[1] + (c2[1] - c1[1]) * t),
         int(c1[2] + (c2[2] - c1[2]) * t),
     )
-
-
-def _semicircle_points(cx, base_y, rx, ry, segments=24):
-    pts = []
-    for i in range(segments + 1):
-        ang = math.pi - (math.pi * i / segments)
-        pts.append((int(cx + math.cos(ang) * rx), int(base_y - math.sin(ang) * ry)))
-    return pts
 
 
 def _arc_points(cx, cy, rx, ry, start_deg, end_deg, segments=20):
@@ -233,10 +299,7 @@ def build_classroom_backdrop(theme, width=900, height=650, hud_height=50):
     style = theme.get("style", "classic")
 
     if style == "art_deco":
-        # Rich navy-to-charcoal wall gradient
-        top_c = theme["bg_top"]
-        mid_c = theme["bg_mid"]
-        bot_c = theme["bg_bot"]
+        top_c, mid_c, bot_c = theme["bg_top"], theme["bg_mid"], theme["bg_bot"]
         bands = 24
         band_h = play_h // bands + 1
         for i in range(bands):
@@ -244,7 +307,6 @@ def build_classroom_backdrop(theme, width=900, height=650, hud_height=50):
             col = _lerp_color(top_c, mid_c, t / 0.6) if t < 0.6 else _lerp_color(mid_c, bot_c, (t - 0.6) / 0.4)
             pygame.draw.rect(backdrop, col, (0, i * band_h, width, band_h))
 
-        # One-time SRCALPHA layer for subtle Art Deco sunburst behind the top wall
         ray_layer = pygame.Surface((width, play_h), pygame.SRCALPHA)
         ox, oy = width // 2, 120
         radius = int(math.hypot(width, play_h))
@@ -262,7 +324,6 @@ def build_classroom_backdrop(theme, width=900, height=650, hud_height=50):
             pygame.draw.circle(ray_layer, theme["sunburst_ring"], (ox, oy), rad, width=2)
         backdrop.blit(ray_layer, (0, 0))
 
-        # Fluted Deco side pilasters framing the classroom
         pil_w = 22
         for px in (0, width - pil_w):
             pygame.draw.rect(backdrop, (24, 30, 50), (px, 0, pil_w, play_h))
@@ -271,7 +332,6 @@ def build_classroom_backdrop(theme, width=900, height=650, hud_height=50):
         pygame.draw.line(backdrop, theme["gold_hi"], (pil_w, 0), (pil_w, play_h), 2)
         pygame.draw.line(backdrop, theme["gold_hi"], (width - pil_w, 0), (width - pil_w, play_h), 2)
 
-        # Lower floor / desk apron with brass dado rail and subtle geometric diamonds
         floor_y = play_h - 110
         pygame.draw.rect(backdrop, theme["floor_fill"], (pil_w, floor_y, width - pil_w * 2, 110))
         pygame.draw.rect(backdrop, theme["gold_hi"], (pil_w, floor_y, width - pil_w * 2, 3))
@@ -280,25 +340,17 @@ def build_classroom_backdrop(theme, width=900, height=650, hud_height=50):
         for dx in range(pil_w + 48, width - pil_w - 20, 96):
             _draw_diamond(backdrop, theme["floor_line"], dx, floor_y + 58, 22, width=1)
             _draw_diamond(backdrop, theme["gold_dark"], dx, floor_y + 58, 10, width=1)
-
-        # Crisp inner brass frame
         pygame.draw.rect(backdrop, theme["gold_dark"], (pil_w + 6, 8, width - (pil_w + 6) * 2, play_h - 16), width=1)
 
     elif style == "blueprint":
-        # Deep Prussian blue cyanotype paper wash
-        top_c = theme["bg_top"]
-        bot_c = theme["bg_bot"]
+        top_c, bot_c = theme["bg_top"], theme["bg_bot"]
         bands = 16
         band_h = play_h // bands + 1
         for i in range(bands):
             t = i / max(1, bands - 1)
             pygame.draw.rect(backdrop, _lerp_color(top_c, bot_c, t), (0, i * band_h, width, band_h))
 
-        minor_c = theme["grid_minor"]
-        major_c = theme["grid_major"]
-        draft_c = theme["draft_faint"]
-
-        # 25px minor & 100px major drafting grid
+        minor_c, major_c, draft_c = theme["grid_minor"], theme["grid_major"], theme["draft_faint"]
         for gx in range(0, width, 25):
             pygame.draw.line(backdrop, minor_c, (gx, 0), (gx, play_h), 1)
         for gy in range(0, play_h, 25):
@@ -308,46 +360,120 @@ def build_classroom_backdrop(theme, width=900, height=650, hud_height=50):
         for gy in range(0, play_h, 100):
             pygame.draw.line(backdrop, major_c, (0, gy), (width, gy), 1)
 
-        # Subtle '+' ticks at major grid intersections
         for gx in range(100, width, 100):
             for gy in range(100, play_h, 100):
                 pygame.draw.line(backdrop, draft_c, (gx - 4, gy), (gx + 4, gy), 1)
                 pygame.draw.line(backdrop, draft_c, (gx, gy - 4), (gx, gy + 4), 1)
 
-        # Double-line architectural sheet margin + corner registration marks
         pygame.draw.rect(backdrop, draft_c, (10, 10, width - 20, play_h - 20), width=1)
         pygame.draw.rect(backdrop, major_c, (16, 16, width - 32, play_h - 32), width=1)
 
-        # Bottom-left protractor arc motif
         px, py = 20, play_h - 20
         for rad in (68, 108):
             pts = _arc_points(px, py, rad, rad, -90, 0, segments=22)
             pygame.draw.lines(backdrop, draft_c if rad == 108 else major_c, False, pts, 1)
         for deg in (-75, -60, -45, -30, -15):
             rad = math.radians(deg)
-            x1 = int(px + math.cos(rad) * 86)
-            y1 = int(py + math.sin(rad) * 86)
-            x2 = int(px + math.cos(rad) * 112)
-            y2 = int(py + math.sin(rad) * 112)
-            pygame.draw.line(backdrop, draft_c, (x1, y1), (x2, y2), 1)
+            pygame.draw.line(
+                backdrop, draft_c,
+                (int(px + math.cos(rad) * 86), int(py + math.sin(rad) * 86)),
+                (int(px + math.cos(rad) * 112), int(py + math.sin(rad) * 112)), 1
+            )
 
-        # Bottom-right miniature engineering title block
         tb = pygame.Rect(width - 178, play_h - 52, 160, 34)
         pygame.draw.rect(backdrop, theme["tile_fill"], tb)
         pygame.draw.rect(backdrop, draft_c, tb, width=1)
         pygame.draw.line(backdrop, major_c, (tb.left, tb.centery), (tb.right, tb.centery), 1)
         pygame.draw.line(backdrop, major_c, (tb.left + 64, tb.top), (tb.left + 64, tb.bottom), 1)
 
-    else:
-        # Classic clean classroom backdrop
-        top_c = theme["bg_top"]
-        bot_c = theme["bg_bot"]
+    elif style == "karateka":
+        # Twilight dojo wall with subtle Apple II horizontal scanline banding
+        top_c, bot_c = theme["bg_top"], theme["bg_bot"]
+        bands = 20
+        band_h = play_h // bands + 1
+        for i in range(bands):
+            t = i / max(1, bands - 1)
+            pygame.draw.rect(backdrop, _lerp_color(top_c, bot_c, t), (0, i * band_h, width, band_h))
+
+        # Recessed shoji-screen lattice panels along the back wall
+        floor_y = play_h - 112
+        shoji_top = 18
+        shoji_h = floor_y - shoji_top - 10
+        for sx in (36, 250, 464, 678):
+            sr = pygame.Rect(sx, shoji_top, 186, shoji_h)
+            pygame.draw.rect(backdrop, theme["shoji_paper"], sr)
+            pygame.draw.rect(backdrop, theme["shoji_wood"], sr, width=4)
+            # Kumiko wooden lattice grid
+            for gx in range(sr.left + 31, sr.right, 31):
+                pygame.draw.line(backdrop, theme["shoji_wood"], (gx, sr.top), (gx, sr.bottom), 2)
+            for gy in range(sr.top + 38, sr.bottom, 38):
+                pygame.draw.line(backdrop, theme["shoji_wood"], (sr.left, gy), (sr.right, gy), 2)
+
+        # Subtle Apple II scanlines across the wall
+        for sy in range(0, floor_y, 4):
+            pygame.draw.line(backdrop, (20, 14, 24), (0, sy), (width, sy), 1)
+
+        # Heavy timber side pillars with vermilion trim
+        for px in (0, width - 26):
+            pygame.draw.rect(backdrop, theme["timber_dark"], (px, 0, 26, play_h))
+            pygame.draw.line(backdrop, theme["vermilion"], (px + 4 if px == 0 else px + 21, 0),
+                             (px + 4 if px == 0 else px + 21, play_h), 2)
+
+        # Tatami mat floor apron with dark timber sill
+        pygame.draw.rect(backdrop, theme["tatami_fill"], (26, floor_y, width - 52, play_h - floor_y))
+        pygame.draw.rect(backdrop, theme["timber_dark"], (26, floor_y, width - 52, 8))
+        pygame.draw.rect(backdrop, theme["vermilion"], (26, floor_y + 8, width - 52, 3))
+        for tx in range(26 + 140, width - 26, 140):
+            pygame.draw.line(backdrop, theme["timber_dark"], (tx, floor_y + 11), (tx, play_h), 3)
+        for ty in range(floor_y + 24, play_h, 16):
+            pygame.draw.line(backdrop, theme["tatami_line"], (26, ty), (width - 26, ty), 1)
+
+    elif style == "retro_crt":
+        # Deep obsidian CRT glass gradient
+        top_c, bot_c = theme["bg_top"], theme["bg_bot"]
         bands = 16
         band_h = play_h // bands + 1
         for i in range(bands):
             t = i / max(1, bands - 1)
             pygame.draw.rect(backdrop, _lerp_color(top_c, bot_c, t), (0, i * band_h, width, band_h))
 
+        # Faint oscilloscope coordinate grid
+        gf = theme["grid_faint"]
+        for gx in range(0, width, 45):
+            pygame.draw.line(backdrop, gf, (gx, 0), (gx, play_h), 1)
+        for gy in range(0, play_h, 45):
+            pygame.draw.line(backdrop, gf, (0, gy), (width, gy), 1)
+
+        # Fine CRT scanlines baked once
+        sc = theme["scanline"]
+        for sy in range(0, play_h, 3):
+            pygame.draw.line(backdrop, sc, (0, sy), (width, sy), 1)
+
+        # Sleek console deck at bottom with glowing amber/teal bus line
+        floor_y = play_h - 108
+        pygame.draw.rect(backdrop, theme["floor_fill"], (0, floor_y, width, 108))
+        pygame.draw.line(backdrop, theme["phosphor_hi"], (14, floor_y), (width - 14, floor_y), 2)
+        pygame.draw.line(backdrop, theme["phosphor_dim"], (14, floor_y + 5), (width - 14, floor_y + 5), 1)
+        for dx in range(50, width - 30, 100):
+            pygame.draw.line(backdrop, theme["phosphor_dim"], (dx, floor_y + 5), (dx - 24, play_h), 1)
+
+        # Outer CRT bezel frame + corner brackets
+        pygame.draw.rect(backdrop, theme["phosphor_dim"], (10, 10, width - 20, play_h - 20), width=1)
+        b = 18
+        for (cx, cy, dx, dy) in (
+            (10, 10, 1, 1), (width - 10, 10, -1, 1),
+            (10, play_h - 10, 1, -1), (width - 10, play_h - 10, -1, -1),
+        ):
+            pygame.draw.line(backdrop, theme["amber_hi"], (cx, cy), (cx + dx * b, cy), 2)
+            pygame.draw.line(backdrop, theme["amber_hi"], (cx, cy), (cx, cy + dy * b), 2)
+
+    else:
+        top_c, bot_c = theme["bg_top"], theme["bg_bot"]
+        bands = 16
+        band_h = play_h // bands + 1
+        for i in range(bands):
+            t = i / max(1, bands - 1)
+            pygame.draw.rect(backdrop, _lerp_color(top_c, bot_c, t), (0, i * band_h, width, band_h))
         floor_y = play_h - 108
         pygame.draw.rect(backdrop, theme["floor_fill"], (0, floor_y, width, 108))
         pygame.draw.line(backdrop, theme["floor_line"], (0, floor_y), (width, floor_y), 3)
@@ -377,17 +503,11 @@ def draw_themed_panel(surface, theme, rect, variant="header", border_override=No
         pygame.draw.rect(surface, border, rect, width=2)
         if rect.w > 24 and rect.h > 20:
             pygame.draw.rect(surface, accent, rect.inflate(-8, -8), width=1)
-
-        # Corner diamond rivets
         for cx, cy in (
-            (rect.left + 6, rect.top + 6),
-            (rect.right - 6, rect.top + 6),
-            (rect.left + 6, rect.bottom - 6),
-            (rect.right - 6, rect.bottom - 6),
+            (rect.left + 6, rect.top + 6), (rect.right - 6, rect.top + 6),
+            (rect.left + 6, rect.bottom - 6), (rect.right - 6, rect.bottom - 6),
         ):
             _draw_diamond(surface, border, cx, cy, 3)
-
-        # Stepped Deco side ears on primary header banners
         if variant == "header":
             ear_h = max(12, rect.h - 16)
             ear_y = rect.centery - ear_h // 2
@@ -402,15 +522,39 @@ def draw_themed_panel(surface, theme, rect, variant="header", border_override=No
         pygame.draw.rect(surface, border, rect, width=2)
         if rect.w > 20 and rect.h > 18:
             pygame.draw.rect(surface, accent, rect.inflate(-8, -8), width=1)
-
-        # Corner drafting registration ticks
         tick = 6
         for x, y in (rect.topleft, rect.topright, rect.bottomleft, rect.bottomright):
             pygame.draw.line(surface, accent, (x - tick, y), (x + tick, y), 1)
             pygame.draw.line(surface, accent, (x, y - tick), (x, y + tick), 1)
         return
 
-    # Classic rounded panel
+    if style == "karateka":
+        pygame.draw.rect(surface, bg, rect)
+        pygame.draw.rect(surface, theme["timber_dark"], rect.inflate(4, 4), width=2)
+        pygame.draw.rect(surface, border, rect, width=2)
+        if rect.w > 22 and rect.h > 18:
+            pygame.draw.rect(surface, accent, rect.inflate(-8, -8), width=1)
+        # Curved pagoda beam end-caps on header banners
+        if variant == "header":
+            cap_l = [(rect.left, rect.top), (rect.left - 12, rect.top - 4), (rect.left - 8, rect.bottom), (rect.left, rect.bottom)]
+            cap_r = [(rect.right, rect.top), (rect.right + 12, rect.top - 4), (rect.right + 8, rect.bottom), (rect.right, rect.bottom)]
+            pygame.draw.polygon(surface, border, cap_l)
+            pygame.draw.polygon(surface, border, cap_r)
+        return
+
+    if style == "retro_crt":
+        pygame.draw.rect(surface, bg, rect)
+        pygame.draw.rect(surface, border, rect, width=2)
+        if variant == "header":
+            pygame.draw.line(surface, accent, (rect.left + 6, rect.top + 5), (rect.right - 6, rect.top + 5), 1)
+        # Corner phosphor nodes
+        for sx, sy in (
+            (rect.left - 2, rect.top - 2), (rect.right - 2, rect.top - 2),
+            (rect.left - 2, rect.bottom - 2), (rect.right - 2, rect.bottom - 2),
+        ):
+            pygame.draw.rect(surface, accent, (sx, sy, 4, 4))
+        return
+
     radius = 16 if variant == "pill" else 10
     pygame.draw.rect(surface, bg, rect, border_radius=radius)
     pygame.draw.rect(surface, border, rect, width=2, border_radius=radius)
@@ -439,32 +583,41 @@ def draw_themed_block(surface, theme, rect, label="", font=None, state="normal")
         if rect.w >= 34 and rect.h >= 34:
             pygame.draw.rect(surface, theme["gold_mid"], rect.inflate(-10, -10), width=1)
             for sx, sy in (
-                (rect.left + 7, rect.top + 7),
-                (rect.right - 9, rect.top + 7),
-                (rect.left + 7, rect.bottom - 9),
-                (rect.right - 9, rect.bottom - 9),
+                (rect.left + 7, rect.top + 7), (rect.right - 9, rect.top + 7),
+                (rect.left + 7, rect.bottom - 9), (rect.right - 9, rect.bottom - 9),
             ):
                 pygame.draw.rect(surface, border, (sx, sy, 2, 2))
 
     elif style == "blueprint":
         pygame.draw.rect(surface, bg, rect)
-        # Subtle drafting hatch strip along the bottom edge of the block
         strip_h = min(8, max(4, rect.h // 6))
         strip = pygame.Rect(rect.left + 2, rect.bottom - strip_h - 2, rect.w - 4, strip_h)
         _draw_clipped_hatch(surface, strip, theme["hatch_primary"], step=7, forward=True, width=1)
-
         pygame.draw.rect(surface, border, rect, width=2)
         inner_col = border if state == "active" else theme["line_cyan"]
         if rect.w >= 26 and rect.h >= 26:
             pygame.draw.rect(surface, inner_col, rect.inflate(-8, -8), width=1)
-        # Corner pin dots
         for sx, sy in (
-            (rect.left + 4, rect.top + 4),
-            (rect.right - 6, rect.top + 4),
-            (rect.left + 4, rect.bottom - 6),
-            (rect.right - 6, rect.bottom - 6),
+            (rect.left + 4, rect.top + 4), (rect.right - 6, rect.top + 4),
+            (rect.left + 4, rect.bottom - 6), (rect.right - 6, rect.bottom - 6),
         ):
             pygame.draw.rect(surface, border, (sx, sy, 2, 2))
+
+    elif style == "karateka":
+        pygame.draw.rect(surface, bg, rect)
+        pygame.draw.rect(surface, theme["timber_dark"], rect, width=2)
+        # Top lacquer accent bar
+        pygame.draw.rect(surface, theme["block_hi"] if state == "normal" else border,
+                         (rect.left + 3, rect.top + 3, rect.w - 6, 4))
+        pygame.draw.rect(surface, border, rect.inflate(-4, -4), width=2)
+
+    elif style == "retro_crt":
+        pygame.draw.rect(surface, bg, rect)
+        # Crisp phosphor bezel + top data-bar highlight
+        pygame.draw.rect(surface, border, rect, width=2)
+        if rect.w >= 24 and rect.h >= 24:
+            pygame.draw.line(surface, border, (rect.left + 6, rect.top + 5), (rect.right - 6, rect.top + 5), 1)
+            pygame.draw.rect(surface, border, (rect.left + 4, rect.bottom - 7, 6, 3))
 
     else:
         pygame.draw.rect(surface, bg, rect, border_radius=8)
@@ -489,13 +642,10 @@ def draw_themed_slot(surface, theme, rect, label="", font=None, filled=False, hi
     if style == "art_deco":
         pygame.draw.rect(surface, bg, rect)
         pygame.draw.rect(surface, border, rect, width=2)
-        # Brass corner L-brackets
         b = min(10, rect.w // 4, rect.h // 4)
         for (cx, cy, dx, dy) in (
-            (rect.left + 4, rect.top + 4, 1, 1),
-            (rect.right - 4, rect.top + 4, -1, 1),
-            (rect.left + 4, rect.bottom - 4, 1, -1),
-            (rect.right - 4, rect.bottom - 4, -1, -1),
+            (rect.left + 4, rect.top + 4, 1, 1), (rect.right - 4, rect.top + 4, -1, 1),
+            (rect.left + 4, rect.bottom - 4, 1, -1), (rect.right - 4, rect.bottom - 4, -1, -1),
         ):
             pygame.draw.line(surface, border, (cx, cy), (cx + dx * b, cy), 2)
             pygame.draw.line(surface, border, (cx, cy), (cx, cy + dy * b), 2)
@@ -506,12 +656,34 @@ def draw_themed_slot(surface, theme, rect, label="", font=None, filled=False, hi
         pygame.draw.rect(surface, bg, rect)
         _draw_dashed_rect(surface, border, rect, dash_len=8, gap_len=5, width=2)
         if not filled and not label:
-            # Center alignment crosshair
             cx, cy = rect.center
             c_col = border if highlighted else theme["draft_faint"]
             pygame.draw.line(surface, c_col, (cx - 8, cy), (cx + 8, cy), 1)
             pygame.draw.line(surface, c_col, (cx, cy - 8), (cx, cy + 8), 1)
             pygame.draw.circle(surface, c_col, (cx, cy), 4, width=1)
+
+    elif style == "karateka":
+        pygame.draw.rect(surface, bg, rect)
+        pygame.draw.rect(surface, border, rect, width=2)
+        pygame.draw.rect(surface, theme["vermilion"], rect.inflate(-6, -6), width=1)
+        if not filled and not label:
+            _draw_diamond(surface, theme["vermilion"], rect.centerx, rect.centery, 7, width=1)
+
+    elif style == "retro_crt":
+        pygame.draw.rect(surface, bg, rect)
+        _draw_dashed_rect(surface, border, rect, dash_len=7, gap_len=5, width=2)
+        b = min(10, rect.w // 4, rect.h // 4)
+        for (cx, cy, dx, dy) in (
+            (rect.left, rect.top, 1, 1), (rect.right, rect.top, -1, 1),
+            (rect.left, rect.bottom, 1, -1), (rect.right, rect.bottom, -1, -1),
+        ):
+            pygame.draw.line(surface, border, (cx, cy), (cx + dx * b, cy), 2)
+            pygame.draw.line(surface, border, (cx, cy), (cx, cy + dy * b), 2)
+        if not filled and not label:
+            cx, cy = rect.center
+            pygame.draw.circle(surface, border, (cx, cy), 6, width=1)
+            pygame.draw.line(surface, border, (cx - 10, cy), (cx + 10, cy), 1)
+            pygame.draw.line(surface, border, (cx, cy - 10), (cx, cy + 10), 1)
 
     else:
         pygame.draw.rect(surface, bg, rect, border_radius=8)
@@ -530,22 +702,22 @@ def draw_themed_button(surface, theme, rect, label, font, hovered=False):
 
 # -------------------------------------------------------------
 # STANDALONE PREVIEW HARNESS
-# Run: python3 classroom_themes.py [classic|art_deco|blueprint]
+# Run: python3 classroom_themes.py [classic|art_deco|blueprint|karateka|retro_crt]
 # -------------------------------------------------------------
 if __name__ == "__main__":
     pygame.init()
     W, H, HUD_H = 900, 650, 50
     screen = pygame.display.set_mode((W, H))
-    pygame.display.set_caption("Classroom Themes Preview — [1] Classic  [2] Art Deco  [3] Blueprint")
+    pygame.display.set_caption("Classroom Themes — [1] Classic  [2] Art Deco  [3] Blueprint  [4] Karateka  [5] Retro CRT")
     clock = pygame.time.Clock()
 
     font_lg = pygame.font.SysFont("arial", 30, bold=True)
     font_md = pygame.font.SysFont("arial", 22, bold=True)
     font_sm = pygame.font.SysFont("arial", 16, bold=True)
 
-    order = ["classic", "art_deco", "blueprint"]
-    arg = sys.argv[1] if len(sys.argv) > 1 else "art_deco"
-    current_key = _THEME_ALIAS.get(arg, "art_deco")
+    order = ["classic", "art_deco", "blueprint", "karateka", "retro_crt"]
+    arg = sys.argv[1] if len(sys.argv) > 1 else "karateka"
+    current_key = _THEME_ALIAS.get(arg, "karateka")
 
     theme = CLASSROOM_THEMES[current_key]
     backdrop = build_classroom_backdrop(theme, W, H, HUD_H)
@@ -558,30 +730,24 @@ if __name__ == "__main__":
             elif ev.type == pygame.KEYDOWN:
                 if ev.key == pygame.K_ESCAPE:
                     running = False
-                elif ev.key in (pygame.K_1, pygame.K_2, pygame.K_3):
+                elif pygame.K_1 <= ev.key <= pygame.K_5:
                     current_key = order[ev.key - pygame.K_1]
                     theme = CLASSROOM_THEMES[current_key]
                     backdrop = build_classroom_backdrop(theme, W, H, HUD_H)
 
-        # Mock HUD bar
         screen.fill((16, 20, 32), (0, 0, W, HUD_H))
         hud_txt = font_sm.render(
-            f"PREVIEW THEME: {current_key.upper()}   |   Press 1: Classic   2: Art Deco   3: Blueprint",
-            True,
-            (255, 224, 96),
+            f"THEME: {current_key.upper()}  |  [1] Classic  [2] Art Deco  [3] Blueprint  [4] Karateka  [5] Retro CRT",
+            True, (255, 224, 96),
         )
         screen.blit(hud_txt, hud_txt.get_rect(center=(W // 2, HUD_H // 2)))
-
-        # Cached classroom backdrop
         screen.blit(backdrop, (0, HUD_H))
 
-        # 1. Header Banner
         header_r = pygame.Rect(90, HUD_H + 28, W - 180, 64)
         draw_themed_panel(screen, theme, header_r, variant="header")
         ht = font_md.render("Compare the numbers! Push the right block into the slot.", True, theme["text_primary"])
         screen.blit(ht, ht.get_rect(center=header_r.center))
 
-        # 2. Main Work Card + Target Slot
         card_r = pygame.Rect(150, HUD_H + 125, W - 300, 140)
         draw_themed_panel(screen, theme, card_r, variant="card")
         left_n = font_lg.render("42", True, theme["text_primary"])
@@ -593,13 +759,11 @@ if __name__ == "__main__":
         slot_r.center = card_r.center
         draw_themed_slot(screen, theme, slot_r, highlighted=True)
 
-        # 3. Pushable Blocks (Normal / Active / Correct / Wrong states)
         labels = [("<", "normal"), (">", "active"), ("=", "correct"), ("?", "wrong")]
         for i, (lbl, st) in enumerate(labels):
             br = pygame.Rect(190 + i * 135, HUD_H + 320, 100, 76)
             draw_themed_block(screen, theme, br, label=lbl, font=font_lg, state=st)
 
-        # 4. Feedback Pill + Replay Button
         pill_r = pygame.Rect(270, HUD_H + 440, 360, 44)
         draw_themed_panel(screen, theme, pill_r, variant="pill")
         pt = font_sm.render("Bravo ! 42 est plus grand que 27.", True, theme["text_primary"])

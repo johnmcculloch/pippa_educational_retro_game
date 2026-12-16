@@ -80,6 +80,48 @@ THEMES = {
         "gold_dark": (162, 104, 12),
         "stars": False,
     },
+    "karateka": {
+        "style": "karateka",
+        "sky_top": (22, 18, 40),        # Apple II twilight indigo
+        "sky_mid": (56, 28, 48),
+        "sky_bot": (118, 44, 52),
+        "sun_fill": (218, 56, 48),      # Stark ukiyo-e crimson sun disc
+        "sun_rim": (252, 232, 188),
+        "mist_fill": (86, 46, 58),
+        "mist_line": (152, 82, 78),
+        "hill_far": (38, 24, 42),
+        "hill_far_rim": (112, 54, 62),
+        "hill_near": (24, 16, 28),
+        "hill_near_rim": (78, 38, 44),
+        "ground_body": (46, 32, 26),    # Dark dojo timber & stone
+        "ground_line": (26, 18, 16),
+        "vermilion": (196, 52, 44),
+        "vermilion_hi": (238, 98, 76),
+        "timber_mid": (78, 48, 34),
+        "timber_dark": (28, 18, 16),
+        "gold_hi": (246, 214, 126),
+        "gold_dark": (142, 92, 24),
+        "shoji_glow": (255, 228, 148),
+        "stars": False,
+    },
+    "retro_crt": {
+        "style": "retro_crt",
+        "sky_top": (8, 12, 16),         # Deep obsidian CRT glass
+        "sky_bot": (14, 24, 30),
+        "scanline": (5, 8, 11),
+        "grid_faint": (16, 42, 48),
+        "grid_mid": (24, 72, 76),
+        "phosphor_hi": (64, 236, 196),  # Crisp phosphor teal
+        "phosphor_mid": (32, 148, 128),
+        "phosphor_dim": (18, 68, 66),
+        "amber_hi": (255, 196, 68),     # Vintage amber accent
+        "amber_dim": (148, 96, 24),
+        "tile_fill": (12, 22, 28),
+        "tile_dark": (8, 14, 18),
+        "gold_hi": (255, 216, 56),
+        "gold_dark": (168, 108, 12),
+        "stars": True,
+    },
 }
 
 
@@ -169,7 +211,6 @@ def _draw_clipped_hatch(surface, rect, color, step=10, forward=True, width=1):
     if w <= 2 or h <= 2:
         return
     if forward:
-        # Lines of form (x - x0) + (y - y0) = s  (up-right / down-left '/')
         for s in range(step, w + h, step):
             lx1 = max(0, s - h)
             ly1 = s - lx1
@@ -177,7 +218,6 @@ def _draw_clipped_hatch(surface, rect, color, step=10, forward=True, width=1):
             ly2 = s - lx2
             pygame.draw.line(surface, color, (x0 + lx1, y0 + ly1), (x0 + lx2, y0 + ly2), width)
     else:
-        # Lines of form (x - x0) - (y - y0) = d  (down-right '\')
         for d in range(-h + step, w, step):
             lx1 = max(0, d)
             ly1 = lx1 - d
@@ -212,7 +252,6 @@ def build_backdrop_surface(theme, width, height, hud_height):
                 col = _lerp_color(mid_c, bot_c, (t - 0.56) / 0.44)
             pygame.draw.rect(backdrop, col, (0, i * band_h, width, band_h))
 
-        # One-time SRCALPHA layer for subtle low-contrast sunburst rays & halo rings
         ray_layer = pygame.Surface((width, play_h), pygame.SRCALPHA)
         origin_x = width // 2
         origin_y = play_h - 32
@@ -241,7 +280,6 @@ def build_backdrop_surface(theme, width, height, hud_height):
         backdrop.blit(ray_layer, (0, 0))
 
     elif style == "blueprint":
-        # Subtle cyanotype Prussian blue paper wash (~#164882)
         top_c = theme["sky_top"]
         bot_c = theme["sky_bot"]
         bands = 16
@@ -255,13 +293,11 @@ def build_backdrop_surface(theme, width, height, hud_height):
         major_c = theme["grid_major"]
         draft_c = theme["draft_faint"]
 
-        # Fine 25px minor drafting grid
         for gx in range(0, width, 25):
             pygame.draw.line(backdrop, minor_c, (gx, 0), (gx, play_h), 1)
         for gy in range(0, play_h, 25):
             pygame.draw.line(backdrop, minor_c, (0, gy), (width, gy), 1)
 
-        # Slightly brighter 100px major drafting grid + subtle intersection ticks
         for gx in range(0, width, 100):
             pygame.draw.line(backdrop, major_c, (gx, 0), (gx, play_h), 1)
         for gy in range(0, play_h, 100):
@@ -272,7 +308,6 @@ def build_backdrop_surface(theme, width, height, hud_height):
                 pygame.draw.line(backdrop, draft_c, (gx - 4, gy), (gx + 4, gy), 1)
                 pygame.draw.line(backdrop, draft_c, (gx, gy - 4), (gx, gy + 4), 1)
 
-        # Subtle top-left corner protractor / technical drafting arc motif
         px, py = 18, 18
         pygame.draw.circle(backdrop, draft_c, (px, py), 5, width=1)
         pygame.draw.line(backdrop, draft_c, (px - 8, py), (px + 158, py), 1)
@@ -285,7 +320,6 @@ def build_backdrop_surface(theme, width, height, hud_height):
             else:
                 pygame.draw.lines(backdrop, draft_c if rad_r == 144 else major_c, False, arc_pts, 1)
 
-        # Radial protractor angle ticks (every 15 degrees, emphasized at 30/45/60)
         for deg in range(15, 90, 15):
             rad = math.radians(deg)
             is_key = (deg in (30, 45, 60))
@@ -297,15 +331,75 @@ def build_backdrop_surface(theme, width, height, hud_height):
             y2 = int(py + math.sin(rad) * r_out)
             pygame.draw.line(backdrop, draft_c if is_key else major_c, (x1, y1), (x2, y2), 1)
 
-        # Subtle drafting sheet hairline border & top-right registration crosshair
         pygame.draw.rect(backdrop, major_c, (8, 8, width - 16, play_h - 16), width=1)
         rx, ry = width - 34, 34
         pygame.draw.circle(backdrop, draft_c, (rx, ry), 12, width=1)
         pygame.draw.line(backdrop, draft_c, (rx - 18, ry), (rx + 18, ry), 1)
         pygame.draw.line(backdrop, draft_c, (rx, ry - 18), (rx, ry + 18), 1)
 
+    elif style == "karateka":
+        # Apple II twilight indigo-to-crimson sky gradient
+        top_c = theme["sky_top"]
+        mid_c = theme["sky_mid"]
+        bot_c = theme["sky_bot"]
+        bands = 24
+        band_h = play_h // bands + 1
+        for i in range(bands):
+            t = i / max(1, bands - 1)
+            col = _lerp_color(top_c, mid_c, t / 0.55) if t < 0.55 else _lerp_color(mid_c, bot_c, (t - 0.55) / 0.45)
+            pygame.draw.rect(backdrop, col, (0, i * band_h, width, band_h))
+
+        # Large stark rising crimson sun disc with warm cream rim
+        sun_cx = int(width * 0.68)
+        sun_cy = int(play_h * 0.44)
+        sun_r = 86
+        pygame.draw.circle(backdrop, theme["sun_fill"], (sun_cx, sun_cy), sun_r)
+        pygame.draw.circle(backdrop, theme["sun_rim"], (sun_cx, sun_cy), sun_r, width=2)
+        # Woodblock horizon band cutting softly across the lower sun
+        pygame.draw.rect(backdrop, mid_c, (sun_cx - sun_r - 16, sun_cy + 34, sun_r * 2 + 32, 8))
+        pygame.draw.rect(backdrop, bot_c, (sun_cx - sun_r - 24, sun_cy + 52, sun_r * 2 + 48, 6))
+
+        # Subtle Apple II horizontal scanline banding baked once
+        for sy in range(0, play_h, 4):
+            pygame.draw.line(backdrop, (18, 12, 24), (0, sy), (width, sy), 1)
+
+    elif style == "retro_crt":
+        # Deep obsidian CRT glass gradient
+        top_c = theme["sky_top"]
+        bot_c = theme["sky_bot"]
+        bands = 18
+        band_h = play_h // bands + 1
+        for i in range(bands):
+            t = i / max(1, bands - 1)
+            pygame.draw.rect(backdrop, _lerp_color(top_c, bot_c, t), (0, i * band_h, width, band_h))
+
+        # Subtle upper coordinate grid + lower retro vector perspective horizon
+        horizon_y = int(play_h * 0.68)
+        gf = theme["grid_faint"]
+        gm = theme["grid_mid"]
+
+        for gx in range(0, width, 60):
+            pygame.draw.line(backdrop, gf, (gx, 0), (gx, horizon_y), 1)
+        for gy in range(0, horizon_y, 60):
+            pygame.draw.line(backdrop, gf, (0, gy), (width, gy), 1)
+
+        # Horizon line + perspective floor grid lines radiating from vanishing point
+        pygame.draw.line(backdrop, gm, (0, horizon_y), (width, horizon_y), 2)
+        vp_x = width // 2
+        for step in range(-8, 9):
+            bx = vp_x + step * 115
+            pygame.draw.line(backdrop, gf, (vp_x + step * 24, horizon_y), (bx, play_h), 1)
+        for row_i in range(1, 7):
+            frac = (row_i / 6.0) ** 1.6
+            gy = int(horizon_y + frac * (play_h - horizon_y))
+            pygame.draw.line(backdrop, gf, (0, gy), (width, gy), 1)
+
+        # Fine CRT scanlines baked once
+        sc = theme["scanline"]
+        for sy in range(0, play_h, 3):
+            pygame.draw.line(backdrop, sc, (0, sy), (width, sy), 1)
+
     else:
-        # Exact classic 16-band sky gradient
         top_c = theme["sky_top"]
         bot_c = theme["sky_bot"]
         bands = 16
@@ -344,6 +438,12 @@ def draw_background(
         return
     if style == "blueprint":
         _draw_bg_blueprint(surface, theme, camera_x, world_width, clouds, width, height)
+        return
+    if style == "karateka":
+        _draw_bg_karateka(surface, theme, camera_x, world_width, clouds, width, height)
+        return
+    if style == "retro_crt":
+        _draw_bg_retro_crt(surface, theme, camera_x, world_width, clouds, stars, tick, width, height)
         return
 
     # Classic background (twinkling stars, puffy clouds, soft ellipse hills)
@@ -468,7 +568,6 @@ def _draw_bg_blueprint(surface, theme, camera_x, world_width, clouds, width, hei
     c_line = theme["line_cyan"]
     c_faint = theme["draft_faint"]
 
-    # A. Dashed Wireframe Clouds (0.2x parallax) with light center crosshairs
     for cx, cy, cw in clouds:
         sx = int(cx - camera_x * 0.2)
         if -150 < sx < width + 150:
@@ -479,7 +578,6 @@ def _draw_bg_blueprint(surface, theme, camera_x, world_width, clouds, width, hei
             side_rx = int(main_rx * 0.62)
             side_ry = int(main_ry * 0.66)
 
-            # Main dashed upper dome + flanking dashed lobes
             main_pts = _semicircle_points(mid_x, base_y, main_rx, main_ry, segments=22)
             left_pts = _semicircle_points(mid_x - int(main_rx * 0.78), base_y, side_rx, side_ry, segments=14)
             right_pts = _semicircle_points(mid_x + int(main_rx * 0.78), base_y, side_rx, side_ry, segments=14)
@@ -488,25 +586,21 @@ def _draw_bg_blueprint(surface, theme, camera_x, world_width, clouds, width, hei
             _draw_dashed_polyline(surface, c_line, left_pts, width=1, step=2)
             _draw_dashed_polyline(surface, c_line, right_pts, width=1, step=2)
 
-            # Dashed baseline
             left_x = mid_x - int(main_rx * 0.78) - side_rx
             right_x = mid_x + int(main_rx * 0.78) + side_rx
             _draw_dashed_line(surface, c_faint, (left_x, base_y), (right_x, base_y), dash_len=6, gap_len=5, width=1)
 
-            # Light center drafting crosshair & center pin circle
             ch_y = base_y - int(main_ry * 0.42)
             pygame.draw.line(surface, c_faint, (mid_x - 8, ch_y), (mid_x + 8, ch_y), 1)
             pygame.draw.line(surface, c_faint, (mid_x, ch_y - 8), (mid_x, ch_y + 8), 1)
             pygame.draw.circle(surface, c_faint, (mid_x, ch_y), 3, width=1)
 
-    # B. Transparent Wireframe Contour Hills (grid shows straight through!)
     base_y = height
     far_out = theme["hill_far_outer"]
     far_in = theme["hill_far_inner"]
     near_out = theme["hill_near_outer"]
     near_in = theme["hill_near_inner"]
 
-    # Far nested contour arcs (0.28x parallax)
     for i in range(-1, world_width // 240 + 4):
         cx = int(i * 270 + 110 - camera_x * 0.28)
         if -260 < cx < width + 260:
@@ -518,12 +612,10 @@ def _draw_bg_blueprint(surface, theme, camera_x, world_width, clouds, width, hei
             pygame.draw.lines(surface, far_out, False, outer, 2)
             _draw_dashed_polyline(surface, far_in, mid, width=1, step=2)
             _draw_dashed_polyline(surface, far_in, inner, width=1, step=2)
-            # Subtle peak centerline elevation tick
             peak_y = base_y - ry
             pygame.draw.line(surface, far_in, (cx, peak_y - 8), (cx, peak_y + 8), 1)
             pygame.draw.line(surface, far_in, (cx - 5, peak_y), (cx + 5, peak_y), 1)
 
-    # Near nested contour arcs (0.40x parallax)
     for i in range(-1, world_width // 220 + 4):
         cx = int(i * 250 + 210 - camera_x * 0.40)
         if -240 < cx < width + 240:
@@ -533,6 +625,122 @@ def _draw_bg_blueprint(surface, theme, camera_x, world_width, clouds, width, hei
             inner = _semicircle_points(cx, base_y, int(rx * 0.74), int(ry * 0.74), segments=22)
             pygame.draw.lines(surface, near_out, False, outer, 2)
             _draw_dashed_polyline(surface, near_in, inner, width=1, step=2)
+
+
+def _draw_bg_karateka(surface, theme, camera_x, world_width, clouds, width, height):
+    # Flat stylized woodblock mist bands (0.2x parallax)
+    m_fill = theme["mist_fill"]
+    m_line = theme["mist_line"]
+    for cx, cy, cw in clouds:
+        sx = int(cx - camera_x * 0.2)
+        if -160 < sx < width + 160:
+            y0 = int(cy + 10)
+            pygame.draw.rect(surface, m_fill, (sx, y0, cw, 10), border_radius=4)
+            pygame.draw.rect(surface, m_fill, (sx + 18, y0 - 8, int(cw * 0.65), 8), border_radius=3)
+            pygame.draw.line(surface, m_line, (sx - 12, y0 + 10), (sx + cw + 14, y0 + 10), 1)
+
+    # Far jagged mountain silhouettes (0.28x parallax)
+    base_y = height
+    far_c = theme["hill_far"]
+    far_rim = theme["hill_far_rim"]
+    for i in range(-1, world_width // 240 + 4):
+        cx = int(i * 260 + 90 - camera_x * 0.28)
+        if -260 < cx < width + 260:
+            peak_h = 185 if i % 2 == 0 else 145
+            pts = [
+                (cx - 175, base_y),
+                (cx - 58, base_y - int(peak_h * 0.62)),
+                (cx, base_y - peak_h),
+                (cx + 64, base_y - int(peak_h * 0.58)),
+                (cx + 175, base_y),
+            ]
+            pygame.draw.polygon(surface, far_c, pts)
+            pygame.draw.lines(surface, far_rim, False, pts[1:4], 1)
+
+    # Near silhouette cliffs & distant pagoda rooftops (0.40x parallax)
+    near_c = theme["hill_near"]
+    near_rim = theme["hill_near_rim"]
+    for i in range(-1, world_width // 220 + 4):
+        cx = int(i * 250 + 180 - camera_x * 0.40)
+        if -240 < cx < width + 240:
+            ridge_h = 112 if i % 2 == 0 else 88
+            pts = [
+                (cx - 145, base_y),
+                (cx - 80, base_y - ridge_h),
+                (cx + 80, base_y - ridge_h),
+                (cx + 145, base_y),
+            ]
+            pygame.draw.polygon(surface, near_c, pts)
+            pygame.draw.line(surface, near_rim, (cx - 80, base_y - ridge_h), (cx + 80, base_y - ridge_h), 1)
+            # Distant silhouette pagoda tower on alternating cliffs
+            if i % 2 == 0:
+                py = base_y - ridge_h
+                pygame.draw.rect(surface, near_c, (cx - 16, py - 32, 32, 32))
+                for tier_y, tw in ((py - 14, 28), (py - 28, 22)):
+                    eave = [
+                        (cx - tw - 6, tier_y + 2),
+                        (cx - tw, tier_y - 4),
+                        (cx + tw, tier_y - 4),
+                        (cx + tw + 6, tier_y + 2),
+                    ]
+                    pygame.draw.polygon(surface, near_c, eave)
+                pygame.draw.line(surface, near_rim, (cx, py - 42), (cx, py - 30), 2)
+
+
+def _draw_bg_retro_crt(surface, theme, camera_x, world_width, clouds, stars, tick, width, height):
+    # Subtle twinkling phosphor stars
+    p_hi = theme["phosphor_hi"]
+    p_mid = theme["phosphor_mid"]
+    p_dim = theme["phosphor_dim"]
+    for idx, (sx, sy, rad) in enumerate(stars):
+        if (tick // 22 + idx) % 6 != 0:
+            col = p_hi if idx % 3 == 0 else p_mid
+            pygame.draw.rect(surface, col, (sx, sy, rad + 1, rad + 1))
+
+    # Faint wireframe vector clouds / HUD bracket motifs (0.2x parallax)
+    for cx, cy, cw in clouds:
+        sx = int(cx - camera_x * 0.2)
+        if -150 < sx < width + 150:
+            y0 = int(cy + 14)
+            pts = [
+                (sx, y0),
+                (sx + 14, y0 - 12),
+                (sx + cw - 14, y0 - 12),
+                (sx + cw, y0),
+            ]
+            pygame.draw.lines(surface, p_dim, False, pts, 1)
+            _draw_dashed_line(surface, p_dim, (sx, y0), (sx + cw, y0), dash_len=6, gap_len=6, width=1)
+
+    # Wireframe polygonal vector mountains (Battlezone style, 0.28x & 0.40x parallax)
+    base_y = height
+    for i in range(-1, world_width // 240 + 4):
+        cx = int(i * 260 + 100 - camera_x * 0.28)
+        if -260 < cx < width + 260:
+            peak_h = 178 if i % 2 == 0 else 136
+            pts = [
+                (cx - 160, base_y),
+                (cx - 48, base_y - int(peak_h * 0.64)),
+                (cx, base_y - peak_h),
+                (cx + 56, base_y - int(peak_h * 0.56)),
+                (cx + 160, base_y),
+            ]
+            pygame.draw.polygon(surface, theme["tile_dark"], pts)
+            pygame.draw.lines(surface, p_mid, False, pts, 2)
+            # Inner vector ridge strut
+            pygame.draw.line(surface, p_dim, (cx, base_y - peak_h), (cx - 18, base_y), 1)
+
+    for i in range(-1, world_width // 220 + 4):
+        cx = int(i * 250 + 210 - camera_x * 0.40)
+        if -240 < cx < width + 240:
+            peak_h = 112 if i % 2 == 0 else 88
+            pts = [
+                (cx - 135, base_y),
+                (cx, base_y - peak_h),
+                (cx + 135, base_y),
+            ]
+            pygame.draw.polygon(surface, theme["tile_fill"], pts)
+            pygame.draw.lines(surface, p_hi, False, pts, 2)
+            pygame.draw.line(surface, p_dim, (cx, base_y - peak_h), (cx + 14, base_y), 1)
 
 
 # -------------------------------------------------------------
@@ -545,6 +753,12 @@ def draw_school(surface, theme, sr, lang, done, hovered_school, tick, font_tiny)
         return
     if style == "blueprint":
         _draw_school_blueprint(surface, theme, sr, lang, done, hovered_school, tick, font_tiny)
+        return
+    if style == "karateka":
+        _draw_school_karateka(surface, theme, sr, lang, done, hovered_school, tick, font_tiny)
+        return
+    if style == "retro_crt":
+        _draw_school_retro_crt(surface, theme, sr, lang, done, hovered_school, tick, font_tiny)
         return
 
     # Classic schoolhouse
@@ -698,20 +912,16 @@ def _draw_school_blueprint(surface, theme, sr, lang, done, hovered_school, tick,
         door_fill = (32, 74, 118)
         text_col = theme["line_white"]
 
-    # Subtle architectural elevation dimension extensions flanking the building
     dim_col = theme["draft_faint"]
     pygame.draw.line(surface, dim_col, (sr.left - 12, sr.top + 8), (sr.left - 12, sr.bottom), 1)
     pygame.draw.line(surface, dim_col, (sr.left - 15, sr.top + 8), (sr.left - 9, sr.top + 8), 1)
     pygame.draw.line(surface, dim_col, (sr.left - 15, sr.bottom), (sr.left - 9, sr.bottom), 1)
 
-    # 1. Main Building Elevation Wireframe
     pygame.draw.rect(surface, fill_col, sr)
     pygame.draw.rect(surface, primary, sr, width=2)
-    # Subtle cornice & foundation grade line
     pygame.draw.line(surface, secondary, (sr.left, sr.top + 36), (sr.right, sr.top + 36), 1)
     pygame.draw.line(surface, primary, (sr.left - 4, sr.bottom - 1), (sr.right + 4, sr.bottom - 1), 2)
 
-    # 2. Pitched Gable Roof with Double-Line Eaves & Circular Gable Window
     roof_pts = [
         (sr.left - 12, sr.top + 8),
         (sr.centerx, sr.top - 30),
@@ -726,7 +936,6 @@ def _draw_school_blueprint(surface, theme, sr, lang, done, hovered_school, tick,
     pygame.draw.polygon(surface, primary, roof_pts, width=2)
     pygame.draw.polygon(surface, secondary, inner_roof, width=1)
 
-    # Circular gable window with crisp cross mullions
     gw_cx = sr.centerx
     gw_cy = sr.top - 8
     pygame.draw.circle(surface, fill_col, (gw_cx, gw_cy), 9)
@@ -734,7 +943,6 @@ def _draw_school_blueprint(surface, theme, sr, lang, done, hovered_school, tick,
     pygame.draw.line(surface, secondary, (gw_cx - 8, gw_cy), (gw_cx + 8, gw_cy), 1)
     pygame.draw.line(surface, secondary, (gw_cx, gw_cy - 8), (gw_cx, gw_cy + 8), 1)
 
-    # 3. Clean Architectural Label Plaque ("ÉCOLE FR" / "SCHOOL EN")
     plaque = pygame.Rect(sr.left + 8, sr.top + 11, sr.w - 16, 21)
     pygame.draw.rect(surface, roof_fill, plaque)
     pygame.draw.rect(surface, secondary if done else door_line, plaque, width=1)
@@ -742,7 +950,6 @@ def _draw_school_blueprint(surface, theme, sr, lang, done, hovered_school, tick,
     txt = font_tiny.render(lbl, True, text_col)
     surface.blit(txt, txt.get_rect(center=plaque.center))
 
-    # 4. Mullioned Side Windows (left and right of doorway)
     win_y = sr.top + 46
     win_w, win_h = 20, 28
     left_win = pygame.Rect(sr.left + 8, win_y, win_w, win_h)
@@ -750,13 +957,10 @@ def _draw_school_blueprint(surface, theme, sr, lang, done, hovered_school, tick,
     for wr in (left_win, right_win):
         pygame.draw.rect(surface, roof_fill, wr)
         pygame.draw.rect(surface, primary, wr, width=2)
-        # Cross mullions (4 panes)
         pygame.draw.line(surface, secondary, (wr.centerx, wr.top), (wr.centerx, wr.bottom), 1)
         pygame.draw.line(surface, secondary, (wr.left, wr.centery), (wr.right, wr.centery), 1)
-        # Extended drafting window sill
         pygame.draw.line(surface, primary, (wr.left - 3, wr.bottom + 2), (wr.right + 3, wr.bottom + 2), 1)
 
-    # 5. Arched Doorway Outline (warm gold highlight when active, dimmed wireframe when done)
     door_w = 34
     door_h = 46
     door_rect = pygame.Rect(sr.centerx - door_w // 2, sr.bottom - door_h, door_w, door_h)
@@ -767,18 +971,138 @@ def _draw_school_blueprint(surface, theme, sr, lang, done, hovered_school, tick,
     arch_pts = _semicircle_points(sr.centerx, arch_base_y, arch_rx, arch_rx, segments=16)
     pygame.draw.polygon(surface, door_fill, arch_pts)
 
-    # Crisp arch & jamb outline
     pygame.draw.lines(surface, door_line, False, arch_pts, 2)
     pygame.draw.line(surface, door_line, (door_rect.left, arch_base_y), (door_rect.left, door_rect.bottom), 2)
     pygame.draw.line(surface, door_line, (door_rect.right, arch_base_y), (door_rect.right, door_rect.bottom), 2)
-    # Transom line & double-door center stile
     pygame.draw.line(surface, secondary if done else door_line, (door_rect.left + 2, arch_base_y), (door_rect.right - 2, arch_base_y), 1)
     pygame.draw.line(surface, secondary if done else door_line, (sr.centerx, arch_base_y), (sr.centerx, door_rect.bottom), 1)
-    # Subtle fanlight center spoke
     pygame.draw.line(surface, secondary if done else door_line, (sr.centerx, arch_base_y), (sr.centerx, door_rect.top + 2), 1)
 
     if not done and hovered_school == lang:
         _draw_school_prompt(surface, sr.centerx, sr.top - 48, lang, tick, font_tiny, style="blueprint")
+
+
+def _draw_school_karateka(surface, theme, sr, lang, done, hovered_school, tick, font_tiny):
+    # Tiered Japanese dojo pagoda with curved vermilion eaves & glowing shoji windows
+    if done:
+        wall_col = (56, 52, 58)
+        roof_col = (72, 66, 74)
+        trim_col = (132, 126, 134)
+        shoji_col = (68, 64, 70)
+        text_col = (188, 184, 190)
+    else:
+        wall_col = (58, 36, 32)
+        roof_col = (38, 76, 132) if lang == "fr" else theme["vermilion"]
+        trim_col = theme["gold_hi"]
+        shoji_col = theme["shoji_glow"]
+        text_col = (252, 242, 218)
+
+    dark = theme["timber_dark"]
+
+    # Main dojo body
+    pygame.draw.rect(surface, wall_col, sr)
+    pygame.draw.rect(surface, dark, sr, width=3)
+    # Timber corner posts
+    pygame.draw.rect(surface, dark, (sr.left, sr.top, 8, sr.h))
+    pygame.draw.rect(surface, dark, (sr.right - 8, sr.top, 8, sr.h))
+
+    # Lower curved pagoda eave
+    eave1 = [
+        (sr.left - 18, sr.top - 2),
+        (sr.left - 10, sr.top + 8),
+        (sr.right + 10, sr.top + 8),
+        (sr.right + 18, sr.top - 2),
+        (sr.right - 6, sr.top - 10),
+        (sr.left + 6, sr.top - 10),
+    ]
+    pygame.draw.polygon(surface, roof_col, eave1)
+    pygame.draw.polygon(surface, trim_col, eave1, width=2)
+
+    # Upper tier pagoda roof + spire
+    tier_r = pygame.Rect(sr.left + 20, sr.top - 24, sr.w - 40, 14)
+    pygame.draw.rect(surface, wall_col, tier_r)
+    pygame.draw.rect(surface, dark, tier_r, width=2)
+    eave2 = [
+        (tier_r.left - 14, tier_r.top - 2),
+        (tier_r.left - 6, tier_r.top + 6),
+        (tier_r.right + 6, tier_r.top + 6),
+        (tier_r.right + 14, tier_r.top - 2),
+        (sr.centerx, tier_r.top - 14),
+    ]
+    pygame.draw.polygon(surface, roof_col, eave2)
+    pygame.draw.polygon(surface, trim_col, eave2, width=2)
+    pygame.draw.line(surface, trim_col, (sr.centerx, tier_r.top - 24), (sr.centerx, tier_r.top - 14), 2)
+
+    # Label plaque
+    plaque = pygame.Rect(sr.left + 12, sr.top + 12, sr.w - 24, 21)
+    pygame.draw.rect(surface, dark, plaque)
+    pygame.draw.rect(surface, trim_col, plaque, width=1)
+    lbl = ("ÉCOLE OK" if done else "ÉCOLE FR") if lang == "fr" else ("SCHOOL OK" if done else "SCHOOL EN")
+    txt = font_tiny.render(lbl, True, text_col)
+    surface.blit(txt, txt.get_rect(center=plaque.center))
+
+    # Glowing shoji-screen doorway with kumiko lattice
+    door = pygame.Rect(sr.centerx - 20, sr.bottom - 48, 40, 48)
+    pygame.draw.rect(surface, shoji_col, door)
+    pygame.draw.rect(surface, dark, door, width=3)
+    pygame.draw.line(surface, dark, (door.centerx, door.top), (door.centerx, door.bottom), 2)
+    for gy in (door.top + 12, door.top + 24, door.top + 36):
+        pygame.draw.line(surface, dark, (door.left, gy), (door.right, gy), 1)
+
+    if not done and hovered_school == lang:
+        _draw_school_prompt(surface, sr.centerx, sr.top - 52, lang, tick, font_tiny, style="karateka")
+
+
+def _draw_school_retro_crt(surface, theme, sr, lang, done, hovered_school, tick, font_tiny):
+    # Retro mainframe / vector arcade pavilion
+    if done:
+        chassis = (14, 22, 26)
+        border = (54, 96, 92)
+        accent = (76, 118, 112)
+        door_fill = (12, 20, 24)
+        text_col = (120, 168, 162)
+    else:
+        chassis = theme["tile_fill"]
+        border = theme["phosphor_hi"] if lang == "fr" else theme["amber_hi"]
+        accent = theme["amber_hi"] if lang == "fr" else theme["phosphor_hi"]
+        door_fill = (18, 44, 48) if lang == "fr" else (48, 36, 14)
+        text_col = (224, 255, 246)
+
+    # Mainframe chassis
+    pygame.draw.rect(surface, chassis, sr)
+    pygame.draw.rect(surface, border, sr, width=2)
+    pygame.draw.rect(surface, theme["phosphor_dim"], sr.inflate(-8, -8), width=1)
+
+    # Stepped vector dome roof + antenna mast
+    roof_pts = [
+        (sr.left - 8, sr.top + 4),
+        (sr.left + 12, sr.top - 20),
+        (sr.right - 12, sr.top - 20),
+        (sr.right + 8, sr.top + 4),
+    ]
+    pygame.draw.polygon(surface, theme["tile_dark"], roof_pts)
+    pygame.draw.polygon(surface, border, roof_pts, width=2)
+    pygame.draw.line(surface, accent, (sr.centerx, sr.top - 20), (sr.centerx, sr.top - 36), 2)
+    pygame.draw.circle(surface, accent, (sr.centerx, sr.top - 38), 4)
+
+    # Terminal header plaque
+    plaque = pygame.Rect(sr.left + 10, sr.top + 10, sr.w - 20, 22)
+    pygame.draw.rect(surface, theme["tile_dark"], plaque)
+    pygame.draw.rect(surface, accent, plaque, width=1)
+    lbl = ("ÉCOLE OK" if done else "ÉCOLE FR") if lang == "fr" else ("SCHOOL OK" if done else "SCHOOL EN")
+    txt = font_tiny.render(lbl, True, text_col)
+    surface.blit(txt, txt.get_rect(center=plaque.center))
+
+    # CRT portal doorway with corner phosphor brackets
+    door = pygame.Rect(sr.centerx - 20, sr.bottom - 48, 40, 48)
+    pygame.draw.rect(surface, door_fill, door)
+    pygame.draw.rect(surface, border, door, width=2)
+    for dy in range(door.top + 6, door.bottom, 6):
+        pygame.draw.line(surface, theme["tile_dark"], (door.left + 2, dy), (door.right - 2, dy), 1)
+    pygame.draw.line(surface, accent, (door.centerx, door.top + 4), (door.centerx, door.bottom - 2), 1)
+
+    if not done and hovered_school == lang:
+        _draw_school_prompt(surface, sr.centerx, sr.top - 52, lang, tick, font_tiny, style="retro_crt")
 
 
 def _draw_school_prompt(surface, cx, cy, lang, tick, font_tiny, style="classic"):
@@ -794,10 +1118,18 @@ def _draw_school_prompt(surface, cx, cy, lang, tick, font_tiny, style="classic")
     elif style == "blueprint":
         pygame.draw.rect(surface, (14, 44, 86), pill)
         pygame.draw.rect(surface, (255, 224, 86), pill, width=2)
-        # Technical corner registration ticks
         for bx, by in ((pill.left - 3, pill.top), (pill.right + 3, pill.top), (pill.left - 3, pill.bottom), (pill.right + 3, pill.bottom)):
             pygame.draw.line(surface, (164, 224, 255), (bx - 2, by), (bx + 2, by), 1)
         pt = font_tiny.render(prompt, True, (255, 232, 118))
+    elif style == "karateka":
+        pygame.draw.rect(surface, (30, 20, 24), pill)
+        pygame.draw.rect(surface, (212, 64, 52), pill, width=2)
+        pygame.draw.rect(surface, (244, 212, 126), pill.inflate(-6, -6), width=1)
+        pt = font_tiny.render(prompt, True, (252, 240, 204))
+    elif style == "retro_crt":
+        pygame.draw.rect(surface, (10, 18, 22), pill)
+        pygame.draw.rect(surface, (64, 236, 196), pill, width=2)
+        pt = font_tiny.render(prompt, True, (255, 196, 68))
     else:
         pygame.draw.rect(surface, (20, 24, 38), pill, border_radius=10)
         pygame.draw.rect(surface, (255, 204, 0), pill, width=2, border_radius=10)
@@ -853,37 +1185,68 @@ def draw_flagpole(surface, theme, fr, flag_y, all_done):
         cyan = theme["line_cyan"]
         faint = theme["draft_faint"]
 
-        # Cross-hatched foundation footing
         foot = pygame.Rect(cx - 16, fr.bottom - 14, 32, 14)
         pygame.draw.rect(surface, theme["tile_fill"], foot)
         _draw_clipped_hatch(surface, foot, theme["hatch_primary"], step=8, forward=True, width=1)
         pygame.draw.rect(surface, white, foot, width=2)
 
-        # Double-line wireframe elevation mast
         pygame.draw.rect(surface, theme["tile_fill"], (cx - 4, fr.top, 8, fr.height - 14))
         pygame.draw.rect(surface, white, (cx - 4, fr.top, 8, fr.height - 14), width=2)
 
-        # Elevation height scale ticks along the left side of the mast
         pygame.draw.line(surface, faint, (cx - 13, fr.top), (cx - 13, fr.bottom - 14), 1)
         for ty in range(fr.top, fr.bottom - 12, 28):
             pygame.draw.line(surface, faint, (cx - 17, ty), (cx - 9, ty), 1)
 
-        # Target-crosshair finial ring
         pygame.draw.circle(surface, theme["tile_fill"], (cx, fr.top), 11)
         pygame.draw.circle(surface, white, (cx, fr.top), 11, width=2)
         pygame.draw.circle(surface, theme["gold_hi"], (cx, fr.top), 5)
         pygame.draw.line(surface, cyan, (cx - 16, fr.top), (cx + 16, fr.top), 1)
         pygame.draw.line(surface, cyan, (cx, fr.top - 16), (cx, fr.top + 16), 1)
 
-        # Technical elevation pennant (emerald when unlocked, gold highlight while pending)
         flag_border = (86, 240, 176) if all_done else theme["gold_hi"]
         flag_fill = (22, 92, 108) if all_done else (42, 74, 114)
         pts = [(cx + 4, fy), (cx + 58, fy + 16), (cx + 4, fy + 34)]
         pygame.draw.polygon(surface, flag_fill, pts)
         pygame.draw.polygon(surface, flag_border, pts, width=2)
-        # Interior architectural drafting lines
         pygame.draw.line(surface, flag_border, (cx + 16, fy + 4), (cx + 16, fy + 30), 1)
         pygame.draw.line(surface, flag_border, (cx + 28, fy + 8), (cx + 28, fy + 26), 1)
+        return
+
+    if style == "karateka":
+        cx = fr.centerx
+        # Stepped stone plinth & lacquered dojo pole
+        pygame.draw.rect(surface, (46, 36, 32), (cx - 16, fr.bottom - 14, 32, 14))
+        pygame.draw.rect(surface, theme["gold_hi"], (cx - 16, fr.bottom - 14, 32, 14), width=2)
+        pygame.draw.rect(surface, theme["timber_dark"], (cx - 4, fr.top, 8, fr.height - 14))
+        pygame.draw.line(surface, theme["vermilion"], (cx, fr.top), (cx, fr.bottom - 14), 2)
+        # Gold crest finial
+        pygame.draw.circle(surface, theme["vermilion"], (cx, fr.top), 10)
+        pygame.draw.circle(surface, theme["gold_hi"], (cx, fr.top), 10, width=2)
+        # Dojo banner
+        flag_col = (46, 148, 96) if all_done else theme["vermilion"]
+        pts = [(cx + 4, fy), (cx + 58, fy + 8), (cx + 48, fy + 17), (cx + 58, fy + 26), (cx + 4, fy + 34)]
+        pygame.draw.polygon(surface, flag_col, pts)
+        pygame.draw.polygon(surface, theme["gold_hi"], pts, width=2)
+        pygame.draw.circle(surface, theme["gold_hi"], (cx + 24, fy + 17), 6, width=2)
+        return
+
+    if style == "retro_crt":
+        cx = fr.centerx
+        p_hi = theme["phosphor_hi"]
+        amb = theme["amber_hi"]
+        pygame.draw.rect(surface, theme["tile_fill"], (cx - 16, fr.bottom - 12, 32, 12))
+        pygame.draw.rect(surface, p_hi, (cx - 16, fr.bottom - 12, 32, 12), width=2)
+        pygame.draw.rect(surface, theme["tile_dark"], (cx - 4, fr.top, 8, fr.height - 12))
+        pygame.draw.rect(surface, p_hi, (cx - 4, fr.top, 8, fr.height - 12), width=2)
+        # Radar beacon finial
+        pygame.draw.circle(surface, amb, (cx, fr.top), 9, width=2)
+        pygame.draw.circle(surface, amb, (cx, fr.top), 4)
+        # Vector pennant
+        flag_border = (82, 255, 168) if all_done else amb
+        flag_fill = (14, 68, 52) if all_done else (58, 42, 14)
+        pts = [(cx + 4, fy), (cx + 58, fy + 17), (cx + 4, fy + 34)]
+        pygame.draw.polygon(surface, flag_fill, pts)
+        pygame.draw.polygon(surface, flag_border, pts, width=2)
         return
 
     # Classic flagpole
@@ -905,6 +1268,12 @@ def draw_solid_tile(surface, theme, r, kind, used, tick, font_med):
         return
     if style == "blueprint":
         _draw_solid_blueprint(surface, theme, r, kind, used, tick, font_med)
+        return
+    if style == "karateka":
+        _draw_solid_karateka(surface, theme, r, kind, used, tick, font_med)
+        return
+    if style == "retro_crt":
+        _draw_solid_retro_crt(surface, theme, r, kind, used, tick, font_med)
         return
 
     # Classic solid tiles
@@ -1017,24 +1386,20 @@ def _draw_solid_blueprint(surface, theme, r, kind, used, tick, font_med):
     faint = theme["draft_faint"]
 
     if kind == "ground":
-        # Crisp white-outlined foundation block filled with 45° diagonal cross-hatching
         pygame.draw.rect(surface, fill, r)
         hatch_area = pygame.Rect(r.x + 1, r.y + 8, r.w - 2, r.h - 9)
         _draw_clipped_hatch(surface, hatch_area, theme["hatch_secondary"], step=10, forward=False, width=1)
         _draw_clipped_hatch(surface, hatch_area, theme["hatch_primary"], step=10, forward=True, width=1)
 
-        # Double-line grade top edge
         pygame.draw.rect(surface, (22, 68, 122), (r.x, r.y, r.w, 8))
         pygame.draw.line(surface, white, (r.left, r.top), (r.right - 1, r.top), 2)
         pygame.draw.line(surface, white, (r.left, r.top + 7), (r.right - 1, r.top + 7), 2)
         for tx in range(r.left + 8, r.right, 12):
             pygame.draw.line(surface, cyan, (tx, r.top + 2), (tx - 3, r.top + 6), 1)
 
-        # Crisp outer foundation outline
         pygame.draw.rect(surface, white, r, width=1)
 
     elif kind == "stone":
-        # Structural concrete/steel section block with diagonal X-bracing
         pygame.draw.rect(surface, fill, r)
         inner = r.inflate(-10, -10)
         pygame.draw.line(surface, faint, inner.topleft, inner.bottomright, 1)
@@ -1043,13 +1408,11 @@ def _draw_solid_blueprint(surface, theme, r, kind, used, tick, font_med):
         pygame.draw.rect(surface, white, r, width=2)
 
     elif kind == "brick":
-        # Clean architectural masonry course elevation wireframe
         pygame.draw.rect(surface, fill, r)
         pygame.draw.line(surface, cyan, (r.left, r.centery), (r.right - 1, r.centery), 1)
         pygame.draw.line(surface, cyan, (r.centerx, r.top), (r.centerx, r.centery), 1)
         pygame.draw.line(surface, cyan, (r.left + 12, r.centery), (r.left + 12, r.bottom - 1), 1)
         pygame.draw.line(surface, cyan, (r.right - 12, r.centery), (r.right - 12, r.bottom - 1), 1)
-        # Subtle drafting section ticks in upper-left & lower-right bricks
         pygame.draw.line(surface, faint, (r.left + 6, r.top + 14), (r.left + 12, r.top + 8), 1)
         pygame.draw.line(surface, faint, (r.centerx + 8, r.centery + 14), (r.centerx + 14, r.centery + 8), 1)
         pygame.draw.rect(surface, white, r, width=2)
@@ -1061,13 +1424,11 @@ def _draw_solid_blueprint(surface, theme, r, kind, used, tick, font_med):
             pygame.draw.line(surface, faint, (r.right - 6, r.top + 6), (r.left + 6, r.bottom - 6), 1)
             pygame.draw.rect(surface, faint, r, width=2)
         else:
-            # Warm gold reserved for interactive highlight!
             glow = 202 + int(math.sin(tick * 0.12) * 32)
             gold_border = (255, glow, 68)
             pygame.draw.rect(surface, (28, 72, 118), r)
             pygame.draw.rect(surface, gold_border, r, width=3)
             pygame.draw.rect(surface, (255, 240, 152), r.inflate(-8, -8), width=1)
-            # Corner drafting pin rivets
             for sx, sy in (
                 (r.left + 5, r.top + 5),
                 (r.right - 6, r.top + 5),
@@ -1076,6 +1437,90 @@ def _draw_solid_blueprint(surface, theme, r, kind, used, tick, font_med):
             ):
                 pygame.draw.rect(surface, gold_border, (sx, sy, 2, 2))
             q = font_med.render("?", True, gold_border)
+            surface.blit(q, q.get_rect(center=r.center))
+
+
+def _draw_solid_karateka(surface, theme, r, kind, used, tick, font_med):
+    dark = theme["timber_dark"]
+    if kind == "ground":
+        # Dark dojo timber-and-stone decking with vermilion lacquer top trim
+        pygame.draw.rect(surface, theme["ground_body"], r)
+        pygame.draw.rect(surface, theme["vermilion"], (r.x, r.y, r.w, 8))
+        pygame.draw.line(surface, theme["vermilion_hi"], (r.left, r.top + 1), (r.right - 1, r.top + 1), 1)
+        pygame.draw.line(surface, dark, (r.left, r.top + 8), (r.right - 1, r.top + 8), 2)
+        # Stone/timber joinery seams
+        pygame.draw.line(surface, theme["ground_line"], (r.left, r.centery + 4), (r.right - 1, r.centery + 4), 1)
+        pygame.draw.line(surface, theme["ground_line"], (r.centerx, r.top + 9), (r.centerx, r.centery + 4), 1)
+        pygame.draw.rect(surface, dark, r, width=1)
+
+    elif kind == "stone":
+        pygame.draw.rect(surface, (62, 54, 58), r)
+        pygame.draw.rect(surface, dark, r, width=2)
+        pygame.draw.line(surface, (108, 96, 98), (r.left + 3, r.top + 3), (r.right - 4, r.top + 3), 2)
+        pygame.draw.rect(surface, (86, 76, 78), r.inflate(-10, -10), width=1)
+
+    elif kind == "brick":
+        pygame.draw.rect(surface, theme["timber_mid"], r)
+        pygame.draw.rect(surface, dark, r, width=2)
+        pygame.draw.rect(surface, theme["gold_hi"], r.inflate(-6, -6), width=1)
+        pygame.draw.line(surface, dark, (r.left + 2, r.centery), (r.right - 2, r.centery), 2)
+
+    elif kind == "question":
+        if used:
+            pygame.draw.rect(surface, (58, 46, 42), r)
+            pygame.draw.rect(surface, dark, r, width=2)
+            pygame.draw.rect(surface, (96, 78, 68), r.inflate(-8, -8), width=1)
+        else:
+            glow = 196 + int(math.sin(tick * 0.12) * 34)
+            pygame.draw.rect(surface, theme["vermilion"], r)
+            pygame.draw.rect(surface, dark, r, width=2)
+            pygame.draw.rect(surface, (255, glow, 84), r.inflate(-4, -4), width=2)
+            q = font_med.render("?", True, (255, 242, 186))
+            surface.blit(q, q.get_rect(center=r.center))
+
+
+def _draw_solid_retro_crt(surface, theme, r, kind, used, tick, font_med):
+    fill = theme["tile_fill"]
+    p_hi = theme["phosphor_hi"]
+    p_mid = theme["phosphor_mid"]
+    p_dim = theme["phosphor_dim"]
+    amb = theme["amber_hi"]
+
+    if kind == "ground":
+        # Obsidian circuit-board ground tile with phosphor-teal top trace
+        pygame.draw.rect(surface, fill, r)
+        pygame.draw.rect(surface, p_hi, (r.x, r.y, r.w, 4))
+        pygame.draw.line(surface, p_mid, (r.left, r.top + 6), (r.right - 1, r.top + 6), 1)
+        # Subtle PCB circuit trace & node inside tile
+        pygame.draw.line(surface, p_dim, (r.left + 8, r.top + 14), (r.centerx, r.top + 14), 1)
+        pygame.draw.line(surface, p_dim, (r.centerx, r.top + 14), (r.centerx, r.bottom - 12), 1)
+        pygame.draw.line(surface, p_dim, (r.centerx, r.bottom - 12), (r.right - 8, r.bottom - 12), 1)
+        pygame.draw.circle(surface, p_mid, (r.centerx, r.top + 14), 2)
+        pygame.draw.rect(surface, p_dim, r, width=1)
+
+    elif kind == "stone":
+        pygame.draw.rect(surface, theme["tile_dark"], r)
+        pygame.draw.rect(surface, p_mid, r, width=2)
+        pygame.draw.line(surface, p_dim, (r.left + 6, r.top + 6), (r.right - 6, r.bottom - 6), 1)
+        pygame.draw.rect(surface, p_dim, r.inflate(-10, -10), width=1)
+
+    elif kind == "brick":
+        pygame.draw.rect(surface, fill, r)
+        pygame.draw.rect(surface, p_hi, r, width=2)
+        pygame.draw.line(surface, p_dim, (r.left + 4, r.centery), (r.right - 4, r.centery), 1)
+        pygame.draw.rect(surface, p_mid, (r.left + 6, r.top + 6, 8, 4))
+
+    elif kind == "question":
+        if used:
+            pygame.draw.rect(surface, theme["tile_dark"], r)
+            pygame.draw.rect(surface, p_dim, r, width=2)
+        else:
+            glow = 186 + int(math.sin(tick * 0.12) * 36)
+            amb_glow = (255, glow, 56)
+            pygame.draw.rect(surface, (42, 30, 12), r)
+            pygame.draw.rect(surface, amb_glow, r, width=2)
+            pygame.draw.rect(surface, theme["amber_dim"], r.inflate(-8, -8), width=1)
+            q = font_med.render("?", True, amb_glow)
             surface.blit(q, q.get_rect(center=r.center))
 
 
@@ -1089,6 +1534,12 @@ def draw_oneway_platform(surface, theme, pr, edge_role="single"):
         return
     if style == "blueprint":
         _draw_oneway_blueprint(surface, theme, pr, edge_role)
+        return
+    if style == "karateka":
+        _draw_oneway_karateka(surface, theme, pr, edge_role)
+        return
+    if style == "retro_crt":
+        _draw_oneway_retro_crt(surface, theme, pr, edge_role)
         return
 
     # Classic floating platform
@@ -1137,19 +1588,14 @@ def _draw_oneway_art_deco(surface, pr, edge_role):
 
 
 def _draw_oneway_blueprint(surface, theme, pr, edge_role):
-    # Wireframe diagonal Warren truss inside parallel white rails + technical dimension ticks below
     white = theme["line_white"]
     cyan = theme["line_cyan"]
     faint = theme["draft_faint"]
 
-    # Subtle recessed interior so truss reads sharply over parallax contour arcs
     pygame.draw.rect(surface, theme["tile_fill"], pr)
-
-    # Parallel top & bottom truss rails
     pygame.draw.line(surface, white, (pr.left, pr.top), (pr.right - 1, pr.top), 2)
     pygame.draw.line(surface, white, (pr.left, pr.bottom - 1), (pr.right - 1, pr.bottom - 1), 2)
 
-    # Diagonal zig-zag bracing (4 bays per 50px tile)
     bays = 4
     pts = []
     for i in range(bays + 1):
@@ -1158,28 +1604,73 @@ def _draw_oneway_blueprint(surface, theme, pr, edge_role):
         pts.append((bx, by))
     pygame.draw.lines(surface, cyan, False, pts, 1)
 
-    # Vertical bay stiffener at midpoint
     pygame.draw.line(surface, faint, (pr.centerx, pr.top + 1), (pr.centerx, pr.bottom - 2), 1)
 
-    # End-cap vertical struts & faint architectural dimension line underneath
     dim_y = pr.bottom + 7
     pygame.draw.line(surface, faint, (pr.left, dim_y), (pr.right - 1, dim_y), 1)
 
     if edge_role in ("left", "single"):
         pygame.draw.line(surface, white, (pr.left, pr.top), (pr.left, pr.bottom - 1), 2)
-        # Left extension witness line & 45-degree architectural dimension tick
         pygame.draw.line(surface, faint, (pr.left + 1, pr.bottom + 1), (pr.left + 1, dim_y + 4), 1)
         pygame.draw.line(surface, cyan, (pr.left - 2, dim_y + 3), (pr.left + 4, dim_y - 3), 1)
 
     if edge_role in ("right", "single"):
         pygame.draw.line(surface, white, (pr.right - 1, pr.top), (pr.right - 1, pr.bottom - 1), 2)
-        # Right extension witness line & 45-degree architectural dimension tick
         pygame.draw.line(surface, faint, (pr.right - 2, pr.bottom + 1), (pr.right - 2, dim_y + 4), 1)
         pygame.draw.line(surface, cyan, (pr.right - 5, dim_y + 3), (pr.right + 1, dim_y - 3), 1)
 
     if edge_role == "mid":
-        # Subtle intermediate bay tick along dimension line
         pygame.draw.line(surface, faint, (pr.centerx, dim_y - 2), (pr.centerx, dim_y + 2), 1)
+
+
+def _draw_oneway_karateka(surface, theme, pr, edge_role):
+    # Vermilion-lacquered dojo beam with upturned pagoda end-caps
+    dark = theme["timber_dark"]
+    verm = theme["vermilion"]
+    gold = theme["gold_hi"]
+
+    pygame.draw.rect(surface, verm, pr)
+    pygame.draw.rect(surface, theme["vermilion_hi"], (pr.x, pr.y + 1, pr.w, 3))
+    pygame.draw.rect(surface, dark, (pr.x, pr.bottom - 4, pr.w, 4))
+    pygame.draw.line(surface, dark, (pr.left, pr.top), (pr.right - 1, pr.top), 1)
+    pygame.draw.line(surface, gold, (pr.left + 2, pr.bottom - 5), (pr.right - 3, pr.bottom - 5), 1)
+
+    if edge_role in ("left", "single"):
+        cap_l = [
+            (pr.left, pr.top),
+            (pr.left - 8, pr.top - 5),
+            (pr.left - 4, pr.bottom),
+            (pr.left, pr.bottom),
+        ]
+        pygame.draw.polygon(surface, verm, cap_l)
+        pygame.draw.polygon(surface, gold, cap_l, width=1)
+
+    if edge_role in ("right", "single"):
+        cap_r = [
+            (pr.right, pr.top),
+            (pr.right + 8, pr.top - 5),
+            (pr.right + 4, pr.bottom),
+            (pr.right, pr.bottom),
+        ]
+        pygame.draw.polygon(surface, verm, cap_r)
+        pygame.draw.polygon(surface, gold, cap_r, width=1)
+
+
+def _draw_oneway_retro_crt(surface, theme, pr, edge_role):
+    # Glowing phosphor-teal data-bus rail with amber terminal end-nodes
+    p_hi = theme["phosphor_hi"]
+    p_mid = theme["phosphor_mid"]
+    amb = theme["amber_hi"]
+
+    pygame.draw.rect(surface, theme["tile_fill"], pr)
+    pygame.draw.line(surface, p_hi, (pr.left, pr.top), (pr.right - 1, pr.top), 2)
+    pygame.draw.line(surface, p_mid, (pr.left, pr.bottom - 1), (pr.right - 1, pr.bottom - 1), 2)
+    _draw_dashed_line(surface, p_mid, (pr.left + 4, pr.centery), (pr.right - 4, pr.centery), dash_len=8, gap_len=6, width=1)
+
+    if edge_role in ("left", "single"):
+        pygame.draw.rect(surface, amb, (pr.left, pr.top, 6, pr.h))
+    if edge_role in ("right", "single"):
+        pygame.draw.rect(surface, amb, (pr.right - 6, pr.top, 6, pr.h))
 
 
 # -------------------------------------------------------------
@@ -1210,7 +1701,6 @@ def draw_coin(surface, theme, cr, phase, tick):
         return
 
     if style == "blueprint":
-        # Subtle drafting crosshair / target ring behind bright gold coin
         ring_c = theme["line_cyan"]
         pygame.draw.circle(surface, ring_c, (cx, cy), 13, width=1)
         pygame.draw.line(surface, ring_c, (cx - 16, cy), (cx - 11, cy), 1)
@@ -1218,13 +1708,34 @@ def draw_coin(surface, theme, cr, phase, tick):
         pygame.draw.line(surface, ring_c, (cx, cy - 16), (cx, cy - 11), 1)
         pygame.draw.line(surface, ring_c, (cx, cy + 11), (cx, cy + 16), 1)
 
-        # Bright spinning gold coin popping sharply against the Prussian blue grid
         draw_r = pygame.Rect(0, 0, w_scale, 20)
         draw_r.center = (cx, cy)
         pygame.draw.ellipse(surface, theme["gold_hi"], draw_r)
         pygame.draw.ellipse(surface, theme["gold_dark"], draw_r, width=2)
         if w_scale >= 12:
             pygame.draw.line(surface, (255, 250, 204), (cx, cy - 5), (cx, cy + 5), 2)
+        return
+
+    if style == "karateka":
+        # Traditional gold coin with crisp square center hole
+        draw_r = pygame.Rect(0, 0, w_scale, 22)
+        draw_r.center = (cx, cy)
+        pygame.draw.ellipse(surface, (255, 214, 48), draw_r)
+        pygame.draw.ellipse(surface, theme["gold_dark"], draw_r, width=2)
+        if w_scale >= 10:
+            hw = max(2, w_scale // 5)
+            pygame.draw.rect(surface, theme["timber_dark"], (cx - hw, cy - 3, hw * 2, 6))
+        return
+
+    if style == "retro_crt":
+        # Bright gold coin with subtle phosphor target reticle
+        pygame.draw.circle(surface, theme["phosphor_dim"], (cx, cy), 13, width=1)
+        draw_r = pygame.Rect(0, 0, w_scale, 20)
+        draw_r.center = (cx, cy)
+        pygame.draw.ellipse(surface, theme["gold_hi"], draw_r)
+        pygame.draw.ellipse(surface, theme["gold_dark"], draw_r, width=2)
+        if w_scale >= 12:
+            pygame.draw.line(surface, (255, 248, 196), (cx, cy - 5), (cx, cy + 5), 2)
         return
 
     # Classic spinning oval coin

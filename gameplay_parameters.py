@@ -2,6 +2,7 @@ import os
 
 # Optional per-world visual theme overrides (takes precedence over '// Theme:' in worlds.txt).
 # WORLD_1 stays classic ("sunny"), WORLD_2 uses "art_deco", and WORLD_3 uses "blueprint".
+# You can swap any of these to "karateka" or "retro_crt" whenever you like!
 WORLD_THEME_OVERRIDES = {
     "WORLD_2": "art_deco",
     "WORLD_3": "blueprint",
