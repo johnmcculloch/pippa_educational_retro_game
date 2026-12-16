@@ -12,7 +12,7 @@ A modular, retro-style bilingual (**English & French**) educational arcade game 
   * **Practice Arena (`PRACTICE A SCENE` / Atelier):** Infinite practice (`999` rounds) for any of the 5 classroom mini-games with an **EN / FR** language toggle and quick exit (`ESC` or `Q`) back to the main menu.
 * **Forgiving 2D Platformer Overworld (`scene_platformer.py`) & Optional Maze Mode (`MazeScene`):**
   * **Mario-Style Platforming for Ages 6–7:** Tuned with coyote time, jump buffering, double jump, variable jump height, spring pads, spinning gold coins (`+10 pts`), `?` coin blocks (`+25 pts`), bumpable bricks, one-way floating platforms, stompable mushroom critters (`+50 pts`; side contact only bounces harmlessly), and a celebratory flagpole slide (`+200 pts`).
-  * **No Punishing Game Overs:** Falling into a pit never wipes classroom progress—it bounces your hero safely back onto the last safe ground tile with a green puff cloud and a randomized whoopee-cushion toot sound (`SoundFX.play_fart`, with optional `assets/fart.ogg` override).
+  * **No Punishing Game Overs:** Falling into a pit never wipes classroom progress—it bounces your hero safely back onto the last safe ground tile with a green puff cloud and a whoopee-cushion toot sound.
   * **Optional Top-Down Maze Overworld:** Classic maze layouts (`MAZE_A`–`MAZE_F` in `mazes.txt`) remain supported per level by setting `"overworld_type": "maze"` in `gameplay_parameters.py`.
 * **Five Bilingual Classroom Mini-Games:**
   1. **Column Addition with Carryover (`scene_addition_carryover.py` — EN & FR):** Presents equations horizontally before stacking them into Tens and Units columns. Students add the units column, physically carry the `1` block overhead to the tens carryover box, and solve the tens column (with on-screen `▲ +1`, `▼ -1`, and `OK` touch/mouse buttons).
@@ -21,12 +21,12 @@ A modular, retro-style bilingual (**English & French**) educational arcade game 
   4. **La Fabrique des Mots — French Spelling / Dictée (`scene_french_spelling.py` — FR):** Listen to a sentence and target word, then carry/drag letter tiles into glowing slots in order—featuring confetti bursts, a **Loupe (Indice)** hint pad, and an audio replay pad.
   5. **Le Train des Phrases — French Sentence Train (`scene_french_sentence.py` — FR):** Listen to a French sentence and assemble scrambled word carriages onto the railway track in syntactic order until the locomotive chugs off screen.
   * **Combo Streak Multipliers:** Consecutive first-try classroom solutions build a streak multiplier up to **3×** (`500`–`600` base points × multiplier).
-* **Kid-Friendly `CarryManager` Controls (`carry_mechanics.py`):**
+* **Kid-Friendly `CarryManager` Controls:**
   * Shared across all block-based classroom scenes to avoid fussy multi-block Sokoban pushing.
   * Supports **sticky overhead carry** (explicit pick-up, drop, and swap with a cyan hover highlight, golden carried halo, and magnetic target-slot delivery) alongside direct **mouse/touch drag-and-drop**.
   * Keeps `SPACE` free in block-carrying states to replay spoken instructions.
-* **100% Procedural Visual Themes (`platformer_themes.py` & `classroom_themes.py`):**
-  * Pre-baked static `.convert()` backdrops created once per scene for locked 60 FPS performance on desktop and WebAssembly.
+* **100% Procedural Visual Themes:**
+  * Pre-baked static backdrops created once per scene for locked 60 FPS performance on desktop and WebAssembly.
   * **7 Platformer Themes:** `sunny`, `sunset`, `starlight`, `art_deco`, `blueprint`, `karateka`, and `retro_crt`.
   * **5 Classroom Interior Themes:** `classic`, `art_deco`, `blueprint`, `karateka`, and `retro_crt`.
 * **Built-In Visual World Editor (`world_editor.py`):**
@@ -52,8 +52,6 @@ Configured in `gameplay_parameters.py`:
 | **2** | `WORLD_2` (`art_deco` override) | Number Comparison (`operator` mode: `<`, `=`, `>`) | *Le Train des Phrases* (Sentence Ordering) | `TIER_1`, `TIER_2` |
 | **3** | `WORLD_3` (`blueprint` override) | Number Comparison (`adjust_number` levers) | *Club des 100* (French Sight Words) | `TIER_1`, `TIER_2`, `TIER_3` |
 | **4** | `WORLD_1` (`starlight`) | Column Addition with Carryover (`15–39` + `10–29`) | *Le Train des Phrases* (Sentence Ordering) | `TIER_1`–`TIER_4` |
-
-*(Note: `WORLD_THEME_OVERRIDES` in `gameplay_parameters.py` currently overrides `WORLD_2` to `art_deco` and `WORLD_3` to `blueprint`, taking precedence over `// Theme:` headers in `worlds.txt`.)*
 
 ---
 
@@ -115,26 +113,10 @@ cd pippa_educational_retro_game
   python3 pippa_educational_retrogame.py
   ```
   *(Or run `python3 main.py`, or double-click `Play_game.command` on macOS.)*
-* **Web / Tablet Build (`pygbag`):**
-  ```bash
-  pygbag .
-  ```
-  *(Uses `main.py` as the async entry point and serves locally for desktop/tablet browsers.)*
 * **Visual Platform World Editor:**
   ```bash
   python3 world_editor.py
   ```
-* **Standalone Scene & Theme Test Harnesses:**
-  ```bash
-  python3 scene_platformer.py art_deco
-  python3 classroom_themes.py karateka
-  python3 scene_addition_carryover.py blueprint
-  python3 scene_compare.py art_deco
-  python3 scene_french_words.py art_deco
-  python3 scene_french_spelling.py blueprint
-  python3 scene_french_sentence.py art_deco
-  ```
-
 ---
 
 ## Controls
