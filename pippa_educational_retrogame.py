@@ -35,6 +35,7 @@ from characters import CHARACTERS, CHARACTER_KEYS, load_character_sprite
 from gameplay_parameters import LEVELS, load_mazes, load_worlds
 from scene_addition_carryover import AdditionCarryoverScene
 from scene_compare import CompareScene
+from scene_number_bond import NumberBondScene
 from scene_french_words import FrenchWordContextScene
 from scene_french_spelling import FrenchSpellingScene
 from scene_french_sentence import FrenchSentenceTrainScene
@@ -315,12 +316,26 @@ class SmartSpeechEngine:
         self.is_downloading = False
         self.fallback_proc = None
         self.gtts_cls = None
+        self._macos_fr_voice = None
 
         if not IS_WEB:
             try:
                 self.gtts_cls = importlib.import_module("gtts").gTTS
             except Exception:
                 self.gtts_cls = None
+            if shutil.which("say"):
+                self._macos_fr_voice = self._detect_macos_fr_voice()
+
+    def _detect_macos_fr_voice(self):
+        try:
+            res = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, timeout=3)
+            installed = {line.split()[0] for line in res.stdout.splitlines() if line.strip()}
+            for candidate in ("Thomas", "Amélie", "Audrey", "Aurélie"):
+                if candidate in installed:
+                    return candidate
+        except Exception:
+            pass
+        return None
 
     def is_busy(self):
         ch_busy = self.voice_channel.get_busy() if self.voice_channel else False
@@ -357,7 +372,7 @@ class SmartSpeechEngine:
         ]
 
     def speak(self, text, lang="en"):
-        if not text:
+        if not text or not any(ch.isalnum() for ch in text):
             return
         self.stop()
 
@@ -449,7 +464,11 @@ class SmartSpeechEngine:
         try:
             if shutil.which("say"):
                 rate = "130" if lang == "fr" else "155"
-                self.fallback_proc = subprocess.Popen(["say", "-r", rate, text])
+                if lang == "fr" and self._macos_fr_voice:
+                    cmd = ["say", "-v", self._macos_fr_voice, "-r", rate, text]
+                else:
+                    cmd = ["say", "-r", rate, text]
+                self.fallback_proc = subprocess.Popen(cmd)
             elif shutil.which("espeak-ng"):
                 voice = "fr" if lang == "fr" else "en"
                 speed = "120" if lang == "fr" else "150"
@@ -714,6 +733,7 @@ class PracticeSelectScene:
         self.options = [
             {"key": "addition", "label": "Column Addition with Carryover"},
             {"key": "compare", "label": "Number Comparison (<, =, >)"},
+            {"key": "number_bond", "label": "Number Bonds (4 Progressive Modes)"},
             {"key": "french_words", "label": "French Sight Words (Mots)"},
             {"key": "french_spelling", "label": "French Spelling (Dictée)"},
             {"key": "french_sentence", "label": "French Sentence Train (Phrases)"},
@@ -721,7 +741,7 @@ class PracticeSelectScene:
         self.selected_idx = 0
         self.stick_cooldown = 15
         self.card_rects = [
-            pygame.Rect(140, 175 + i * 74, 620, 60) for i in range(len(self.options))
+            pygame.Rect(140, 162 + i * 68, 620, 56) for i in range(len(self.options))
         ]
         self.lang_rect = pygame.Rect(WIDTH // 2 - 160, 105, 320, 44)
         self.back_rect = pygame.Rect(30, 25, 130, 40)
@@ -1299,6 +1319,14 @@ class GameDirector:
                 language=lang,
                 mode="operator",
             )
+        elif scene_key == "number_bond":
+            self.active_scene = NumberBondScene(
+                self,
+                total_challenges=quota,
+                language=lang,
+                mode="progressive",
+                allow_mode_switch=True,
+            )
         elif scene_key == "french_words":
             self.language = "fr"
             self.active_scene = FrenchWordContextScene(self, total_challenges=quota)
@@ -1340,6 +1368,15 @@ class GameDirector:
                     language=lang,
                     mode=cfg.get("compare_mode", "operator"),
                 )
+            elif fr_type == "number_bond":
+                self.active_scene = NumberBondScene(
+                    self,
+                    total_challenges=quota,
+                    language=lang,
+                    mode=cfg.get("bond_mode", "progressive"),
+                    stages=cfg.get("bond_stages"),
+                    whole_range=cfg.get("bond_whole_range", (5, 10)),
+                )
             else:
                 self.active_scene = AdditionCarryoverScene(
                     self,
@@ -1356,6 +1393,15 @@ class GameDirector:
                     total_challenges=quota,
                     language=lang,
                     mode=cfg.get("compare_mode", "operator"),
+                )
+            elif en_type == "number_bond":
+                self.active_scene = NumberBondScene(
+                    self,
+                    total_challenges=quota,
+                    language=lang,
+                    mode=cfg.get("bond_mode", "progressive"),
+                    stages=cfg.get("bond_stages"),
+                    whole_range=cfg.get("bond_whole_range", (5, 10)),
                 )
             else:
                 self.active_scene = AdditionCarryoverScene(
@@ -1445,6 +1491,7 @@ class GameDirector:
             (
                 AdditionCarryoverScene,
                 CompareScene,
+                NumberBondScene,
                 FrenchWordContextScene,
                 FrenchSpellingScene,
                 FrenchSentenceTrainScene,

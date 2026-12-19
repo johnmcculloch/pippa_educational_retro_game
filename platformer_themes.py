@@ -122,6 +122,63 @@ THEMES = {
         "gold_dark": (168, 108, 12),
         "stars": True,
     },
+    "paris_nuit": {
+        "style": "paris_nuit",
+        "sky_top": (24, 32, 76),
+        "sky_mid": (58, 56, 114),
+        "sky_bot": (146, 102, 134),
+        "moon_fill": (252, 240, 200),
+        "moon_halo": (248, 224, 166, 22),
+        "cloud_fill": (96, 86, 138),
+        "cloud_hi": (148, 122, 158),
+        "eiffel_fill": (34, 34, 62),
+        "eiffel_rim": (96, 92, 136),
+        "roof_far": (36, 38, 66),
+        "roof_far_rim": (84, 84, 124),
+        "roof_near": (26, 28, 50),
+        "roof_near_rim": (68, 72, 108),
+        "window_glow": (250, 214, 122),
+        "window_dim": (176, 146, 94),
+        "limestone": (198, 186, 164),
+        "limestone_dark": (122, 112, 98),
+        "iron_dark": (34, 48, 46),
+        "iron_sage": (72, 124, 106),
+        "iron_hi": (118, 174, 148),
+        "cobble_body": (54, 56, 74),
+        "cobble_mid": (74, 78, 98),
+        "cobble_line": (30, 32, 46),
+        "terracotta": (166, 84, 68),
+        "gold_hi": (255, 220, 82),
+        "gold_dark": (148, 96, 22),
+        "stars": True,
+    },
+    "observatory": {
+        "style": "observatory",
+        "sky_top": (12, 16, 42),
+        "sky_mid": (24, 30, 68),
+        "sky_bot": (48, 42, 86),
+        "chart_faint": (44, 54, 102),
+        "chart_brass": (118, 96, 62),
+        "constellation": (146, 178, 224),
+        "star_ivory": (248, 242, 220),
+        "star_cyan": (156, 226, 255),
+        "cloud_fill": (38, 44, 84),
+        "cloud_rim": (96, 118, 164),
+        "hill_far": (28, 32, 64),
+        "hill_far_rim": (94, 112, 158),
+        "hill_near": (20, 24, 48),
+        "hill_near_rim": (132, 110, 74),
+        "slate_body": (34, 38, 62),
+        "slate_mid": (52, 58, 88),
+        "slate_dark": (18, 20, 36),
+        "brass_hi": (242, 206, 124),
+        "brass_mid": (188, 142, 66),
+        "brass_dark": (96, 68, 30),
+        "copper": (164, 96, 62),
+        "gold_hi": (255, 222, 74),
+        "gold_dark": (152, 100, 18),
+        "stars": True,
+    },
 }
 
 
@@ -399,6 +456,148 @@ def build_backdrop_surface(theme, width, height, hud_height):
         for sy in range(0, play_h, 3):
             pygame.draw.line(backdrop, sc, (0, sy), (width, sy), 1)
 
+    elif style == "paris_nuit":
+        top_c = theme["sky_top"]
+        mid_c = theme["sky_mid"]
+        bot_c = theme["sky_bot"]
+        bands = 28
+        band_h = play_h // bands + 1
+        for i in range(bands):
+            t = i / max(1, bands - 1)
+            col = _lerp_color(top_c, mid_c, t / 0.58) if t < 0.58 else _lerp_color(mid_c, bot_c, (t - 0.58) / 0.42)
+            pygame.draw.rect(backdrop, col, (0, i * band_h, width, band_h))
+
+        # Soft one-time moon halo + clean transparent-cutout crescent moon
+        moon_x = int(width * 0.78)
+        moon_y = int(play_h * 0.20)
+        halo_layer = pygame.Surface((width, play_h), pygame.SRCALPHA)
+        for rad in (78, 56, 38):
+            pygame.draw.circle(halo_layer, theme["moon_halo"], (moon_x, moon_y), rad)
+        backdrop.blit(halo_layer, (0, 0))
+
+        moon_r = 24
+        moon_surf = pygame.Surface((moon_r * 2 + 8, moon_r * 2 + 8), pygame.SRCALPHA)
+        mc = moon_r + 4
+        pygame.draw.circle(moon_surf, theme["moon_fill"], (mc, mc), moon_r)
+        pygame.draw.circle(moon_surf, (0, 0, 0, 0), (mc + 9, mc - 5), moon_r - 2)
+        backdrop.blit(moon_surf, (moon_x - mc, moon_y - mc))
+
+        # Distant geometric Eiffel Tower silhouette
+        ex = int(width * 0.68)
+        base_y = play_h
+        e_fill = theme["eiffel_fill"]
+        e_rim = theme["eiffel_rim"]
+        d1_y = base_y - 92
+        d2_y = base_y - 168
+        top_y = base_y - 306
+        spire_y = base_y - 332
+
+        # Sweeping left & right legs up to 1st deck (creates clean arched base)
+        leg_l = [(ex - 68, base_y), (ex - 40, base_y), (ex - 26, d1_y), (ex - 44, d1_y)]
+        leg_r = [(ex + 40, base_y), (ex + 68, base_y), (ex + 44, d1_y), (ex + 26, d1_y)]
+        pygame.draw.polygon(backdrop, e_fill, leg_l)
+        pygame.draw.polygon(backdrop, e_fill, leg_r)
+        # Base arch rim
+        arch_pts = _arc_points(ex, base_y - 4, 34, 46, 180, 360, segments=18)
+        pygame.draw.lines(backdrop, e_rim, False, arch_pts, 2)
+
+        # 1st to 2nd deck tapered body
+        mid_poly = [(ex - 38, d1_y), (ex + 38, d1_y), (ex + 22, d2_y), (ex - 22, d2_y)]
+        pygame.draw.polygon(backdrop, e_fill, mid_poly)
+        # Upper tapered spire shaft
+        up_poly = [(ex - 18, d2_y), (ex + 18, d2_y), (ex + 5, top_y), (ex - 5, top_y)]
+        pygame.draw.polygon(backdrop, e_fill, up_poly)
+
+        # Horizontal observation decks
+        pygame.draw.rect(backdrop, e_fill, (ex - 46, d1_y - 5, 92, 9))
+        pygame.draw.rect(backdrop, e_rim, (ex - 46, d1_y - 5, 92, 9), width=1)
+        pygame.draw.rect(backdrop, e_fill, (ex - 26, d2_y - 4, 52, 8))
+        pygame.draw.rect(backdrop, e_rim, (ex - 26, d2_y - 4, 52, 8), width=1)
+        pygame.draw.rect(backdrop, e_fill, (ex - 8, top_y - 3, 16, 6))
+
+        # Lattice outline & X-bracing
+        pygame.draw.line(backdrop, e_rim, (ex - 68, base_y), (ex - 44, d1_y), 1)
+        pygame.draw.line(backdrop, e_rim, (ex + 68, base_y), (ex + 44, d1_y), 1)
+        pygame.draw.line(backdrop, e_rim, (ex - 38, d1_y), (ex - 22, d2_y), 1)
+        pygame.draw.line(backdrop, e_rim, (ex + 38, d1_y), (ex + 22, d2_y), 1)
+        pygame.draw.line(backdrop, e_rim, (ex - 18, d2_y), (ex - 5, top_y), 1)
+        pygame.draw.line(backdrop, e_rim, (ex + 18, d2_y), (ex + 5, top_y), 1)
+        for y_a, y_b, w_a, w_b in (
+            (d1_y - 6, d2_y + 4, 34, 21),
+            (d2_y - 5, d2_y - 58, 17, 11),
+            (d2_y - 58, top_y + 4, 11, 5),
+        ):
+            pygame.draw.line(backdrop, e_rim, (ex - w_a, y_a), (ex + w_b, y_b), 1)
+            pygame.draw.line(backdrop, e_rim, (ex + w_a, y_a), (ex - w_b, y_b), 1)
+
+        # Antenna spire + warm beacon dot
+        pygame.draw.line(backdrop, e_rim, (ex, top_y - 3), (ex, spire_y), 2)
+        pygame.draw.circle(backdrop, theme["window_glow"], (ex, spire_y), 3)
+
+    elif style == "observatory":
+        top_c = theme["sky_top"]
+        mid_c = theme["sky_mid"]
+        bot_c = theme["sky_bot"]
+        bands = 28
+        band_h = play_h // bands + 1
+        for i in range(bands):
+            t = i / max(1, bands - 1)
+            col = _lerp_color(top_c, mid_c, t / 0.55) if t < 0.55 else _lerp_color(mid_c, bot_c, (t - 0.55) / 0.45)
+            pygame.draw.rect(backdrop, col, (0, i * band_h, width, band_h))
+
+        chart_c = theme["chart_faint"]
+        brass_c = theme["chart_brass"]
+        # Grand celestial star-chart arcs anchored near lower horizon
+        cx0, cy0 = width // 2, int(play_h * 0.94)
+        for rad_r, col, dashed in (
+            (210, chart_c, True),
+            (310, brass_c, False),
+            (420, chart_c, True),
+            (540, chart_c, False),
+        ):
+            pts = _arc_points(cx0, cy0, rad_r, int(rad_r * 0.82), 192, 348, segments=42)
+            if dashed:
+                _draw_dashed_polyline(backdrop, col, pts, width=1, step=2)
+            else:
+                pygame.draw.lines(backdrop, col, False, pts, 1)
+
+        for deg in (-150, -125, -90, -55, -30):
+            rad = math.radians(deg)
+            pygame.draw.line(
+                backdrop, chart_c,
+                (int(cx0 + math.cos(rad) * 180), int(cy0 + math.sin(rad) * 150)),
+                (int(cx0 + math.cos(rad) * 560), int(cy0 + math.sin(rad) * 460)),
+                1,
+            )
+
+        # Upper-left astrolabe compass dial
+        ax, ay = int(width * 0.18), int(play_h * 0.25)
+        pygame.draw.circle(backdrop, brass_c, (ax, ay), 46, width=1)
+        _draw_dashed_polyline(backdrop, chart_c, _arc_points(ax, ay, 30, 30, 0, 360, segments=28), width=1, step=2)
+        pygame.draw.line(backdrop, chart_c, (ax - 56, ay), (ax + 56, ay), 1)
+        pygame.draw.line(backdrop, chart_c, (ax, ay - 56), (ax, ay + 56), 1)
+        pygame.draw.circle(backdrop, brass_c, (ax, ay), 4, width=1)
+
+        # Delicate constellations in upper sky
+        constellations = [
+            [(int(width * 0.34), 68), (int(width * 0.40), 46), (int(width * 0.47), 78), (int(width * 0.52), 54), (int(width * 0.58), 90)],
+            [(int(width * 0.56), 148), (int(width * 0.62), 126), (int(width * 0.67), 152), (int(width * 0.63), 182), (int(width * 0.56), 148)],
+        ]
+        for poly in constellations:
+            pygame.draw.lines(backdrop, theme["constellation"], False, poly, 1)
+            for idx, (sx, sy) in enumerate(poly):
+                s_col = theme["star_cyan"] if idx % 2 == 0 else theme["star_ivory"]
+                pygame.draw.circle(backdrop, s_col, (sx, sy), 3 if idx == 0 else 2)
+
+        # Small ringed planet (Saturn) upper-right
+        px, py = int(width * 0.80), int(play_h * 0.21)
+        back_ring = _arc_points(px, py, 34, 11, 185, 355, segments=20)
+        front_ring = _arc_points(px, py, 34, 11, 5, 175, segments=20)
+        pygame.draw.lines(backdrop, theme["brass_mid"], False, back_ring, 2)
+        pygame.draw.circle(backdrop, theme["brass_mid"], (px, py), 15)
+        pygame.draw.circle(backdrop, theme["brass_hi"], (px - 2, py - 2), 13)
+        pygame.draw.lines(backdrop, theme["brass_hi"], False, front_ring, 2)
+
     else:
         top_c = theme["sky_top"]
         bot_c = theme["sky_bot"]
@@ -444,6 +643,12 @@ def draw_background(
         return
     if style == "retro_crt":
         _draw_bg_retro_crt(surface, theme, camera_x, world_width, clouds, stars, tick, width, height)
+        return
+    if style == "paris_nuit":
+        _draw_bg_paris_nuit(surface, theme, camera_x, world_width, clouds, stars, tick, width, height)
+        return
+    if style == "observatory":
+        _draw_bg_observatory(surface, theme, camera_x, world_width, clouds, stars, tick, width, height)
         return
 
     # Classic background (twinkling stars, puffy clouds, soft ellipse hills)
@@ -743,6 +948,110 @@ def _draw_bg_retro_crt(surface, theme, camera_x, world_width, clouds, stars, tic
             pygame.draw.line(surface, p_dim, (cx, base_y - peak_h), (cx + 14, base_y), 1)
 
 
+def _draw_bg_paris_nuit(surface, theme, camera_x, world_width, clouds, stars, tick, width, height):
+    # Subtle twinkling stars in upper dusk sky
+    for idx, (sx, sy, rad) in enumerate(stars):
+        if sy < 255 and (tick // 24 + idx) % 6 != 0:
+            col = theme["moon_fill"] if idx % 3 == 0 else (210, 214, 246)
+            pygame.draw.circle(surface, col, (sx, sy), rad)
+
+    # Soft twilight clouds (0.2x parallax)
+    c_fill = theme["cloud_fill"]
+    c_hi = theme["cloud_hi"]
+    for cx, cy, cw in clouds:
+        sx = int(cx - camera_x * 0.2)
+        if -150 < sx < width + 150:
+            pygame.draw.ellipse(surface, c_fill, (sx, cy, cw, 24))
+            pygame.draw.ellipse(surface, c_fill, (sx + int(cw * 0.2), cy - 10, int(cw * 0.58), 24))
+            pygame.draw.line(surface, c_hi, (sx + 10, cy + 22), (sx + cw - 10, cy + 22), 1)
+
+    # Far Parisian Haussmann mansard skyline (0.28x parallax)
+    base_y = height
+    r_far = theme["roof_far"]
+    r_far_rim = theme["roof_far_rim"]
+    w_dim = theme["window_dim"]
+    for i in range(-1, world_width // 200 + 4):
+        bx = int(i * 210 - camera_x * 0.28)
+        if -240 < bx < width + 240:
+            bw = 188
+            bh = 160 if i % 2 == 0 else 134
+            top_y = base_y - bh
+            pygame.draw.rect(surface, r_far, (bx, top_y, bw, bh))
+            # Sloped mansard roof
+            roof = [(bx - 6, top_y), (bx + 14, top_y - 24), (bx + bw - 14, top_y - 24), (bx + bw + 6, top_y)]
+            pygame.draw.polygon(surface, r_far, roof)
+            pygame.draw.lines(surface, r_far_rim, False, roof, 1)
+            # Chimney pot silhouette
+            ch_x = bx + (36 if i % 2 == 0 else bw - 54)
+            pygame.draw.rect(surface, r_far, (ch_x, top_y - 38, 14, 15))
+            pygame.draw.rect(surface, r_far_rim, (ch_x - 2, top_y - 40, 18, 3))
+            # Small warm dormer lights
+            for wx in range(bx + 26, bx + bw - 26, 44):
+                pygame.draw.rect(surface, w_dim, (wx, top_y + 18, 10, 14), border_radius=2)
+
+    # Near rooftop silhouettes with glowing arched attic windows (0.40x parallax)
+    r_near = theme["roof_near"]
+    r_near_rim = theme["roof_near_rim"]
+    w_glow = theme["window_glow"]
+    for i in range(-1, world_width // 180 + 4):
+        bx = int(i * 195 + 60 - camera_x * 0.40)
+        if -220 < bx < width + 220:
+            bw = 172
+            bh = 104 if i % 2 == 0 else 86
+            top_y = base_y - bh
+            pygame.draw.rect(surface, r_near, (bx, top_y, bw, bh))
+            roof = [(bx - 5, top_y), (bx + 12, top_y - 18), (bx + bw - 12, top_y - 18), (bx + bw + 5, top_y)]
+            pygame.draw.polygon(surface, r_near, roof)
+            pygame.draw.lines(surface, r_near_rim, False, roof, 1)
+            for idx_w, wx in enumerate(range(bx + 28, bx + bw - 28, 46)):
+                if (i + idx_w) % 3 != 0:
+                    pygame.draw.rect(surface, w_glow, (wx, top_y + 14, 12, 16), border_top_left_radius=6, border_top_right_radius=6)
+
+
+def _draw_bg_observatory(surface, theme, camera_x, world_width, clouds, stars, tick, width, height):
+    # Crisp twinkling stars with occasional 4-point sparkle glints
+    for idx, (sx, sy, rad) in enumerate(stars):
+        if (tick // 20 + idx) % 7 != 0:
+            col = theme["star_cyan"] if idx % 4 == 0 else theme["star_ivory"]
+            pygame.draw.circle(surface, col, (sx, sy), rad)
+            if rad >= 2 and idx % 5 == 0 and (tick // 18 + idx) % 3 == 0:
+                pygame.draw.line(surface, col, (sx - 4, sy), (sx + 4, sy), 1)
+                pygame.draw.line(surface, col, (sx, sy - 4), (sx, sy + 4), 1)
+
+    # Wispy indigo night clouds (0.2x parallax)
+    for cx, cy, cw in clouds:
+        sx = int(cx - camera_x * 0.2)
+        if -150 < sx < width + 150:
+            pygame.draw.ellipse(surface, theme["cloud_fill"], (sx, cy, cw, 22))
+            pygame.draw.line(surface, theme["cloud_rim"], (sx + 14, cy + 2), (sx + cw - 14, cy + 2), 1)
+
+    # Far observatory hills (0.28x parallax)
+    base_y = height
+    for i in range(-1, world_width // 240 + 4):
+        cx = int(i * 270 + 100 - camera_x * 0.28)
+        if -260 < cx < width + 260:
+            ry = 165 if i % 2 == 0 else 134
+            pts = _semicircle_points(cx, base_y, 175, ry, segments=20)
+            pygame.draw.polygon(surface, theme["hill_far"], pts)
+            pygame.draw.lines(surface, theme["hill_far_rim"], False, pts, 1)
+
+    # Near hills with silhouetted hilltop observatory domes (0.40x parallax)
+    for i in range(-1, world_width // 220 + 4):
+        cx = int(i * 255 + 190 - camera_x * 0.40)
+        if -240 < cx < width + 240:
+            ry = 112 if i % 2 == 0 else 92
+            pts = _semicircle_points(cx, base_y, 150, ry, segments=18)
+            pygame.draw.polygon(surface, theme["hill_near"], pts)
+            pygame.draw.lines(surface, theme["hill_near_rim"], False, pts, 1)
+            if i % 2 == 0:
+                dy = base_y - ry + 6
+                pygame.draw.rect(surface, theme["hill_near"], (cx - 24, dy - 16, 48, 18))
+                dome = _semicircle_points(cx, dy - 16, 22, 20, segments=14)
+                pygame.draw.polygon(surface, theme["hill_near"], dome)
+                pygame.draw.lines(surface, theme["hill_near_rim"], False, dome, 1)
+                pygame.draw.line(surface, theme["hill_near_rim"], (cx + 8, dy - 28), (cx + 24, dy - 40), 2)
+
+
 # -------------------------------------------------------------
 # 3. SCHOOLS (ÉCOLE FR / SCHOOL EN)
 # -------------------------------------------------------------
@@ -759,6 +1068,12 @@ def draw_school(surface, theme, sr, lang, done, hovered_school, tick, font_tiny)
         return
     if style == "retro_crt":
         _draw_school_retro_crt(surface, theme, sr, lang, done, hovered_school, tick, font_tiny)
+        return
+    if style == "paris_nuit":
+        _draw_school_paris_nuit(surface, theme, sr, lang, done, hovered_school, tick, font_tiny)
+        return
+    if style == "observatory":
+        _draw_school_observatory(surface, theme, sr, lang, done, hovered_school, tick, font_tiny)
         return
 
     # Classic schoolhouse
@@ -1105,6 +1420,139 @@ def _draw_school_retro_crt(surface, theme, sr, lang, done, hovered_school, tick,
         _draw_school_prompt(surface, sr.centerx, sr.top - 52, lang, tick, font_tiny, style="retro_crt")
 
 
+def _draw_school_paris_nuit(surface, theme, sr, lang, done, hovered_school, tick, font_tiny):
+    if done:
+        wall_col = (104, 108, 122)
+        roof_col = (62, 66, 82)
+        trim_col = (132, 140, 152)
+        sage_col = (84, 104, 100)
+        door_col = (54, 58, 70)
+        text_col = (206, 210, 220)
+    else:
+        wall_col = theme["limestone"]
+        roof_col = (44, 62, 112) if lang == "fr" else (112, 42, 64)
+        trim_col = theme["gold_hi"]
+        sage_col = theme["iron_sage"]
+        door_col = theme["window_glow"]
+        text_col = (252, 244, 214)
+
+    iron = theme["iron_dark"]
+
+    # Haussmann limestone facade with stone masonry joints
+    pygame.draw.rect(surface, wall_col, sr)
+    pygame.draw.rect(surface, iron, sr, width=2)
+    for sy in (sr.top + 34, sr.top + 66):
+        pygame.draw.line(surface, theme["limestone_dark"], (sr.left + 2, sy), (sr.right - 2, sy), 1)
+
+    # Mansard roof with Art Nouveau sage iron ridge
+    roof_pts = [
+        (sr.left - 8, sr.top + 6),
+        (sr.left + 12, sr.top - 24),
+        (sr.right - 12, sr.top - 24),
+        (sr.right + 8, sr.top + 6),
+    ]
+    pygame.draw.polygon(surface, roof_col, roof_pts)
+    pygame.draw.polygon(surface, iron, roof_pts, width=2)
+    pygame.draw.line(surface, sage_col, (sr.left + 12, sr.top - 24), (sr.right - 12, sr.top - 24), 3)
+
+    # Miniature dormer windows on mansard slope
+    for dx in (sr.left + 22, sr.right - 34):
+        dorm = pygame.Rect(dx, sr.top - 16, 12, 14)
+        pygame.draw.rect(surface, door_col if not done else (72, 76, 90), dorm)
+        pygame.draw.rect(surface, iron, dorm, width=1)
+
+    # Header plaque framed in sage iron
+    plaque = pygame.Rect(sr.left + 10, sr.top + 10, sr.w - 20, 22)
+    pygame.draw.rect(surface, iron, plaque)
+    pygame.draw.rect(surface, sage_col, plaque, width=2)
+    lbl = ("ÉCOLE OK" if done else "ÉCOLE FR") if lang == "fr" else ("SCHOOL OK" if done else "SCHOOL EN")
+    txt = font_tiny.render(lbl, True, text_col)
+    surface.blit(txt, txt.get_rect(center=plaque.center))
+
+    # Tall arched Parisian glass doors with wrought-iron mullions
+    door_w, door_h = 38, 48
+    door = pygame.Rect(sr.centerx - door_w // 2, sr.bottom - door_h, door_w, door_h)
+    arch_rx = door_w // 2
+    arch_y = door.top + arch_rx
+    pygame.draw.rect(surface, door_col, (door.left, arch_y, door_w, door.bottom - arch_y))
+    arch = _semicircle_points(sr.centerx, arch_y, arch_rx, arch_rx, segments=14)
+    pygame.draw.polygon(surface, door_col, arch)
+    pygame.draw.lines(surface, iron, False, arch, 2)
+    pygame.draw.rect(surface, iron, (door.left, arch_y, door_w, door.bottom - arch_y), width=2)
+    pygame.draw.line(surface, iron, (sr.centerx, door.top + 4), (sr.centerx, door.bottom), 2)
+    pygame.draw.line(surface, iron, (door.left, arch_y), (door.right, arch_y), 1)
+
+    # Small side streetlamp globe beside door
+    lx = sr.left + 16
+    ly = sr.bottom - 30
+    pygame.draw.line(surface, sage_col, (lx, sr.bottom - 14), (lx, ly + 4), 2)
+    pygame.draw.circle(surface, door_col, (lx, ly), 5)
+    pygame.draw.circle(surface, iron, (lx, ly), 5, width=1)
+
+    if not done and hovered_school == lang:
+        _draw_school_prompt(surface, sr.centerx, sr.top - 50, lang, tick, font_tiny, style="paris_nuit")
+
+
+def _draw_school_observatory(surface, theme, sr, lang, done, hovered_school, tick, font_tiny):
+    if done:
+        wall_col = (52, 56, 76)
+        dome_col = (64, 68, 92)
+        brass_col = (128, 126, 140)
+        door_col = (44, 48, 66)
+        text_col = (182, 190, 212)
+    else:
+        wall_col = theme["slate_body"]
+        dome_col = (34, 68, 134) if lang == "fr" else (142, 62, 54)
+        brass_col = theme["brass_hi"]
+        door_col = (248, 224, 138)
+        text_col = theme["star_ivory"]
+
+    dark = theme["slate_dark"]
+
+    # Rotunda observatory dome crowning sr.top
+    dome_rx = (sr.w - 16) // 2
+    dome_ry = 34
+    dome_pts = _semicircle_points(sr.centerx, sr.top + 4, dome_rx, dome_ry, segments=18)
+    pygame.draw.polygon(surface, dome_col, dome_pts)
+    pygame.draw.lines(surface, brass_col, False, dome_pts, 2)
+    # Brass meridian rib & telescope barrel
+    rib_pts = _semicircle_points(sr.centerx, sr.top + 4, int(dome_rx * 0.48), dome_ry, segments=14)
+    pygame.draw.lines(surface, theme["brass_mid"] if not done else brass_col, False, rib_pts, 1)
+    if not done:
+        pygame.draw.line(surface, theme["brass_hi"], (sr.centerx + 10, sr.top - 18), (sr.centerx + 36, sr.top - 36), 4)
+        pygame.draw.circle(surface, theme["star_cyan"], (sr.centerx + 37, sr.top - 37), 3)
+
+    # Slate rotunda body with brass cornice band
+    pygame.draw.rect(surface, wall_col, sr)
+    pygame.draw.rect(surface, brass_col, sr, width=2)
+    pygame.draw.rect(surface, dark, sr.inflate(-6, -6), width=1)
+    pygame.draw.line(surface, brass_col, (sr.left - 3, sr.top + 3), (sr.right + 3, sr.top + 3), 3)
+
+    # Header plaque
+    plaque = pygame.Rect(sr.left + 10, sr.top + 10, sr.w - 20, 22)
+    pygame.draw.rect(surface, dark, plaque)
+    pygame.draw.rect(surface, brass_col, plaque, width=1)
+    lbl = ("ÉCOLE OK" if done else "ÉCOLE FR") if lang == "fr" else ("SCHOOL OK" if done else "SCHOOL EN")
+    txt = font_tiny.render(lbl, True, text_col)
+    surface.blit(txt, txt.get_rect(center=plaque.center))
+
+    # Arched observatory portal door with sunburst transom lines
+    door_w, door_h = 38, 48
+    door = pygame.Rect(sr.centerx - door_w // 2, sr.bottom - door_h, door_w, door_h)
+    arch_rx = door_w // 2
+    arch_y = door.top + arch_rx
+    pygame.draw.rect(surface, door_col, (door.left, arch_y, door_w, door.bottom - arch_y))
+    arch = _semicircle_points(sr.centerx, arch_y, arch_rx, arch_rx, segments=14)
+    pygame.draw.polygon(surface, door_col, arch)
+    pygame.draw.lines(surface, brass_col, False, arch, 2)
+    pygame.draw.rect(surface, brass_col, (door.left, arch_y, door_w, door.bottom - arch_y), width=2)
+    pygame.draw.line(surface, dark, (sr.centerx, arch_y), (sr.centerx, door.bottom), 2)
+    pygame.draw.line(surface, dark, (door.left + 2, arch_y), (door.right - 2, arch_y), 1)
+
+    if not done and hovered_school == lang:
+        _draw_school_prompt(surface, sr.centerx, sr.top - 56, lang, tick, font_tiny, style="observatory")
+
+
 def _draw_school_prompt(surface, cx, cy, lang, tick, font_tiny, style="classic"):
     bob = int(math.sin(tick * 0.14) * 4)
     prompt = "ENTRÉE / TAP !" if lang == "fr" else "ENTER / TAP!"
@@ -1130,6 +1578,14 @@ def _draw_school_prompt(surface, cx, cy, lang, tick, font_tiny, style="classic")
         pygame.draw.rect(surface, (10, 18, 22), pill)
         pygame.draw.rect(surface, (64, 236, 196), pill, width=2)
         pt = font_tiny.render(prompt, True, (255, 196, 68))
+    elif style == "paris_nuit":
+        pygame.draw.rect(surface, (28, 34, 62), pill, border_radius=6)
+        pygame.draw.rect(surface, (118, 174, 148), pill, width=2, border_radius=6)
+        pt = font_tiny.render(prompt, True, (252, 226, 134))
+    elif style == "observatory":
+        pygame.draw.rect(surface, (18, 22, 48), pill, border_radius=6)
+        pygame.draw.rect(surface, (242, 206, 124), pill, width=2, border_radius=6)
+        pt = font_tiny.render(prompt, True, (248, 242, 220))
     else:
         pygame.draw.rect(surface, (20, 24, 38), pill, border_radius=10)
         pygame.draw.rect(surface, (255, 204, 0), pill, width=2, border_radius=10)
@@ -1249,6 +1705,47 @@ def draw_flagpole(surface, theme, fr, flag_y, all_done):
         pygame.draw.polygon(surface, flag_border, pts, width=2)
         return
 
+    if style == "paris_nuit":
+        cx = fr.centerx
+        # Fluted Parisian lamp pedestal & wrought-iron pole
+        pygame.draw.rect(surface, theme["iron_dark"], (cx - 16, fr.bottom - 14, 32, 14))
+        pygame.draw.rect(surface, theme["iron_sage"], (cx - 16, fr.bottom - 14, 32, 14), width=2)
+        pygame.draw.rect(surface, theme["iron_dark"], (cx - 4, fr.top, 8, fr.height - 14))
+        pygame.draw.line(surface, theme["iron_sage"], (cx, fr.top), (cx, fr.bottom - 14), 2)
+        # Vintage streetlamp lantern finial
+        lantern = [(cx - 8, fr.top + 6), (cx - 10, fr.top - 8), (cx + 10, fr.top - 8), (cx + 8, fr.top + 6)]
+        pygame.draw.polygon(surface, theme["window_glow"], lantern)
+        pygame.draw.polygon(surface, theme["iron_dark"], lantern, width=2)
+        pygame.draw.polygon(surface, theme["iron_sage"], [(cx - 11, fr.top - 8), (cx, fr.top - 16), (cx + 11, fr.top - 8)])
+        # Swallowtail pennant
+        flag_col = (64, 168, 126) if all_done else (196, 92, 114)
+        pts = [(cx + 4, fy), (cx + 58, fy + 6), (cx + 46, fy + 17), (cx + 58, fy + 28), (cx + 4, fy + 34)]
+        pygame.draw.polygon(surface, flag_col, pts)
+        pygame.draw.polygon(surface, theme["limestone"], pts, width=2)
+        pygame.draw.polygon(surface, theme["gold_hi"], [(cx + 24, fy + 11), (cx + 31, fy + 17), (cx + 24, fy + 23), (cx + 17, fy + 17)])
+        return
+
+    if style == "observatory":
+        cx = fr.centerx
+        # Stepped slate & brass pedestal
+        pygame.draw.rect(surface, theme["slate_body"], (cx - 16, fr.bottom - 14, 32, 14))
+        pygame.draw.rect(surface, theme["brass_hi"], (cx - 16, fr.bottom - 14, 32, 14), width=2)
+        pygame.draw.rect(surface, theme["brass_mid"], (cx - 4, fr.top, 8, fr.height - 14))
+        pygame.draw.line(surface, theme["brass_hi"], (cx - 1, fr.top), (cx - 1, fr.bottom - 14), 2)
+        # Armillary sphere finial
+        pygame.draw.circle(surface, theme["slate_dark"], (cx, fr.top), 12)
+        pygame.draw.circle(surface, theme["brass_hi"], (cx, fr.top), 12, width=2)
+        pygame.draw.ellipse(surface, theme["star_cyan"], (cx - 14, fr.top - 5, 28, 10), width=1)
+        pygame.draw.circle(surface, theme["gold_hi"], (cx, fr.top), 4)
+        # Celestial pennant
+        flag_col = (38, 152, 136) if all_done else (128, 66, 132)
+        pts = [(cx + 4, fy), (cx + 58, fy + 17), (cx + 4, fy + 34)]
+        pygame.draw.polygon(surface, flag_col, pts)
+        pygame.draw.polygon(surface, theme["brass_hi"], pts, width=2)
+        pygame.draw.line(surface, theme["star_ivory"], (cx + 18, fy + 17), (cx + 28, fy + 17), 2)
+        pygame.draw.line(surface, theme["star_ivory"], (cx + 23, fy + 12), (cx + 23, fy + 22), 2)
+        return
+
     # Classic flagpole
     pygame.draw.rect(surface, (230, 235, 245), (fr.centerx - 4, fr.top, 8, fr.height))
     pygame.draw.circle(surface, (255, 210, 40), (fr.centerx, fr.top), 11)
@@ -1274,6 +1771,12 @@ def draw_solid_tile(surface, theme, r, kind, used, tick, font_med):
         return
     if style == "retro_crt":
         _draw_solid_retro_crt(surface, theme, r, kind, used, tick, font_med)
+        return
+    if style == "paris_nuit":
+        _draw_solid_paris_nuit(surface, theme, r, kind, used, tick, font_med)
+        return
+    if style == "observatory":
+        _draw_solid_observatory(surface, theme, r, kind, used, tick, font_med)
         return
 
     # Classic solid tiles
@@ -1524,6 +2027,88 @@ def _draw_solid_retro_crt(surface, theme, r, kind, used, tick, font_med):
             surface.blit(q, q.get_rect(center=r.center))
 
 
+def _draw_solid_paris_nuit(surface, theme, r, kind, used, tick, font_med):
+    iron = theme["iron_dark"]
+    if kind == "ground":
+        # Limestone top curb over staggered twilight cobblestones
+        pygame.draw.rect(surface, theme["cobble_body"], r)
+        pygame.draw.rect(surface, theme["limestone"], (r.x, r.y, r.w, 9))
+        pygame.draw.line(surface, theme["limestone_dark"], (r.left, r.top + 9), (r.right - 1, r.top + 9), 2)
+        pygame.draw.line(surface, theme["limestone_dark"], (r.centerx, r.top), (r.centerx, r.top + 9), 1)
+        for cx, cy, cw, ch in (
+            (r.x + 3, r.y + 13, 18, 12),
+            (r.x + 24, r.y + 13, 21, 12),
+            (r.x + 10, r.y + 29, 22, 13),
+            (r.x + 35, r.y + 29, 11, 13),
+        ):
+            pygame.draw.rect(surface, theme["cobble_mid"], (cx, cy, cw, ch), border_radius=4)
+            pygame.draw.rect(surface, theme["cobble_line"], (cx, cy, cw, ch), width=1, border_radius=4)
+        pygame.draw.rect(surface, theme["cobble_line"], r, width=1)
+
+    elif kind == "stone":
+        pygame.draw.rect(surface, theme["limestone"], r)
+        pygame.draw.rect(surface, iron, r, width=2)
+        pygame.draw.rect(surface, theme["limestone_dark"], r.inflate(-8, -8), width=1)
+
+    elif kind == "brick":
+        pygame.draw.rect(surface, theme["terracotta"], r)
+        pygame.draw.line(surface, (96, 44, 34), (r.left, r.centery), (r.right - 1, r.centery), 2)
+        pygame.draw.line(surface, (96, 44, 34), (r.centerx, r.top), (r.centerx, r.centery), 2)
+        pygame.draw.rect(surface, (78, 34, 26), r, width=2)
+
+    elif kind == "question":
+        if used:
+            pygame.draw.rect(surface, theme["cobble_body"], r)
+            pygame.draw.rect(surface, iron, r, width=2)
+            pygame.draw.rect(surface, theme["iron_sage"], r.inflate(-8, -8), width=1)
+        else:
+            glow = 200 + int(math.sin(tick * 0.12) * 32)
+            pygame.draw.rect(surface, (255, glow, 92), r)
+            pygame.draw.rect(surface, iron, r, width=2)
+            pygame.draw.rect(surface, theme["iron_sage"], r.inflate(-6, -6), width=2)
+            q = font_med.render("?", True, iron)
+            surface.blit(q, q.get_rect(center=r.center))
+
+
+def _draw_solid_observatory(surface, theme, r, kind, used, tick, font_med):
+    dark = theme["slate_dark"]
+    if kind == "ground":
+        # Burnished brass parapet rail over dark slate ashlar masonry
+        pygame.draw.rect(surface, theme["slate_body"], r)
+        pygame.draw.rect(surface, theme["brass_mid"], (r.x, r.y, r.w, 9))
+        pygame.draw.line(surface, theme["brass_hi"], (r.left, r.top + 1), (r.right - 1, r.top + 1), 2)
+        pygame.draw.line(surface, dark, (r.left, r.top + 9), (r.right - 1, r.top + 9), 2)
+        pygame.draw.line(surface, theme["slate_mid"], (r.left, r.centery + 5), (r.right - 1, r.centery + 5), 1)
+        pygame.draw.line(surface, theme["slate_mid"], (r.centerx, r.top + 10), (r.centerx, r.centery + 5), 1)
+        pygame.draw.rect(surface, dark, r, width=1)
+
+    elif kind == "stone":
+        pygame.draw.rect(surface, theme["slate_body"], r)
+        pygame.draw.rect(surface, theme["brass_mid"], r, width=2)
+        pygame.draw.circle(surface, theme["chart_faint"], r.center, 11, width=1)
+
+    elif kind == "brick":
+        pygame.draw.rect(surface, theme["copper"], r)
+        pygame.draw.rect(surface, dark, r, width=2)
+        pygame.draw.rect(surface, theme["brass_hi"], r.inflate(-6, -6), width=1)
+        for sx, sy in ((r.left + 6, r.top + 6), (r.right - 8, r.top + 6), (r.left + 6, r.bottom - 8), (r.right - 8, r.bottom - 8)):
+            pygame.draw.rect(surface, theme["brass_hi"], (sx, sy, 2, 2))
+
+    elif kind == "question":
+        if used:
+            pygame.draw.rect(surface, theme["slate_dark"], r)
+            pygame.draw.rect(surface, theme["brass_dark"], r, width=2)
+            pygame.draw.rect(surface, theme["slate_mid"], r.inflate(-8, -8), width=1)
+        else:
+            glow = 200 + int(math.sin(tick * 0.12) * 32)
+            gold_c = (255, glow, 72)
+            pygame.draw.rect(surface, (36, 44, 88), r)
+            pygame.draw.rect(surface, gold_c, r, width=3)
+            pygame.draw.circle(surface, theme["brass_mid"], r.center, 15, width=1)
+            q = font_med.render("?", True, gold_c)
+            surface.blit(q, q.get_rect(center=r.center))
+
+
 # -------------------------------------------------------------
 # 6. ONE-WAY FLOATING PLATFORMS (WITH EDGE-ROLE END-CAPS)
 # -------------------------------------------------------------
@@ -1540,6 +2125,12 @@ def draw_oneway_platform(surface, theme, pr, edge_role="single"):
         return
     if style == "retro_crt":
         _draw_oneway_retro_crt(surface, theme, pr, edge_role)
+        return
+    if style == "paris_nuit":
+        _draw_oneway_paris_nuit(surface, theme, pr, edge_role)
+        return
+    if style == "observatory":
+        _draw_oneway_observatory(surface, theme, pr, edge_role)
         return
 
     # Classic floating platform
@@ -1673,6 +2264,34 @@ def _draw_oneway_retro_crt(surface, theme, pr, edge_role):
         pygame.draw.rect(surface, amb, (pr.right - 6, pr.top, 6, pr.h))
 
 
+def _draw_oneway_paris_nuit(surface, theme, pr, edge_role):
+    # Limestone balcony ledge over Art Nouveau sage wrought-iron railing
+    iron = theme["iron_dark"]
+    sage = theme["iron_sage"]
+    pygame.draw.rect(surface, iron, pr)
+    pygame.draw.rect(surface, theme["limestone"], (pr.x, pr.y, pr.w, 4))
+    pygame.draw.line(surface, sage, (pr.left, pr.bottom - 1), (pr.right - 1, pr.bottom - 1), 2)
+    for bx in range(pr.left + 8, pr.right - 4, 12):
+        pygame.draw.line(surface, theme["iron_hi"], (bx, pr.top + 5), (bx, pr.bottom - 2), 1)
+    if edge_role in ("left", "single"):
+        pygame.draw.line(surface, sage, (pr.left + 2, pr.bottom), (pr.left + 12, pr.bottom + 7), 2)
+    if edge_role in ("right", "single"):
+        pygame.draw.line(surface, sage, (pr.right - 2, pr.bottom), (pr.right - 12, pr.bottom + 7), 2)
+
+
+def _draw_oneway_observatory(surface, theme, pr, edge_role):
+    # Burnished brass catwalk rail over slate-brass girder with circular cutouts
+    pygame.draw.rect(surface, theme["slate_body"], pr)
+    pygame.draw.rect(surface, theme["brass_hi"], (pr.x, pr.y, pr.w, 4))
+    pygame.draw.line(surface, theme["brass_mid"], (pr.left, pr.bottom - 1), (pr.right - 1, pr.bottom - 1), 2)
+    for cx in range(pr.left + 12, pr.right - 8, 16):
+        pygame.draw.circle(surface, theme["brass_mid"], (cx, pr.y + 8), 3, width=1)
+    if edge_role in ("left", "single"):
+        pygame.draw.rect(surface, theme["brass_hi"], (pr.left, pr.top, 5, pr.h))
+    if edge_role in ("right", "single"):
+        pygame.draw.rect(surface, theme["brass_hi"], (pr.right - 5, pr.top, 5, pr.h))
+
+
 # -------------------------------------------------------------
 # 7. SPINNING GOLD COINS
 # -------------------------------------------------------------
@@ -1736,6 +2355,29 @@ def draw_coin(surface, theme, cr, phase, tick):
         pygame.draw.ellipse(surface, theme["gold_dark"], draw_r, width=2)
         if w_scale >= 12:
             pygame.draw.line(surface, (255, 248, 196), (cx, cy - 5), (cx, cy + 5), 2)
+        return
+
+    if style == "paris_nuit":
+        draw_r = pygame.Rect(0, 0, w_scale, 22)
+        draw_r.center = (cx, cy)
+        pygame.draw.ellipse(surface, theme["gold_hi"], draw_r)
+        pygame.draw.ellipse(surface, theme["gold_dark"], draw_r, width=2)
+        if w_scale >= 12:
+            inner_r = pygame.Rect(0, 0, max(4, w_scale - 6), 14)
+            inner_r.center = (cx, cy)
+            pygame.draw.ellipse(surface, (255, 246, 184), inner_r, width=1)
+            pygame.draw.line(surface, (255, 248, 196), (cx, cy - 4), (cx, cy + 4), 2)
+        return
+
+    if style == "observatory":
+        pygame.draw.circle(surface, theme["chart_brass"], (cx, cy), 13, width=1)
+        draw_r = pygame.Rect(0, 0, w_scale, 20)
+        draw_r.center = (cx, cy)
+        pygame.draw.ellipse(surface, theme["gold_hi"], draw_r)
+        pygame.draw.ellipse(surface, theme["gold_dark"], draw_r, width=2)
+        if w_scale >= 12:
+            pygame.draw.line(surface, (255, 250, 210), (cx - 4, cy), (cx + 4, cy), 1)
+            pygame.draw.line(surface, (255, 250, 210), (cx, cy - 5), (cx, cy + 5), 1)
         return
 
     # Classic spinning oval coin

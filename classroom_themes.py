@@ -176,6 +176,82 @@ CLASSROOM_THEMES = {
         "slot_border": (36, 134, 118),
         "slot_hi_border": (255, 196, 68),
     },
+    "paris_nuit": {
+        "style": "paris_nuit",
+        "bg_top": (22, 28, 64),
+        "bg_mid": (46, 46, 92),
+        "bg_bot": (88, 64, 96),
+        "win_sky_top": (28, 36, 80),
+        "win_sky_bot": (118, 86, 120),
+        "roof_sil": (32, 34, 58),
+        "limestone": (196, 184, 162),
+        "iron_dark": (30, 42, 40),
+        "iron_sage": (78, 134, 114),
+        "iron_hi": (126, 182, 154),
+        "walnut": (54, 38, 32),
+        "walnut_dark": (32, 22, 18),
+        "gold_hi": (248, 216, 128),
+        "gold_mid": (196, 152, 72),
+        "floor_fill": (52, 38, 32),
+        "floor_line": (84, 62, 48),
+        "panel_bg": (24, 40, 42),        # Classic French tableau noir (slate-green chalkboard)
+        "panel_border": (228, 192, 112),
+        "panel_accent": (126, 182, 154),
+        "text_primary": (252, 246, 226),
+        "text_muted": (184, 196, 186),
+        "block_bg": (46, 68, 96),
+        "block_border": (236, 206, 134),
+        "block_hi": (78, 134, 114),
+        "block_text": (252, 246, 228),
+        "active_bg": (236, 184, 64),
+        "active_border": (255, 244, 188),
+        "active_text": (38, 24, 12),
+        "ok_bg": (42, 138, 98),
+        "ok_border": (176, 244, 206),
+        "ok_text": (246, 255, 248),
+        "err_bg": (152, 46, 64),
+        "err_border": (252, 186, 188),
+        "err_text": (255, 236, 236),
+        "slot_bg": (16, 28, 32),
+        "slot_border": (126, 182, 154),
+        "slot_hi_border": (255, 220, 96),
+    },
+    "observatory": {
+        "style": "observatory",
+        "bg_top": (12, 16, 40),
+        "bg_mid": (20, 26, 58),
+        "bg_bot": (34, 34, 72),
+        "chart_faint": (42, 52, 96),
+        "chart_brass": (118, 94, 58),
+        "star_ivory": (248, 242, 220),
+        "star_cyan": (156, 226, 255),
+        "slate_dark": (16, 20, 38),
+        "gold_hi": (244, 208, 124),
+        "gold_mid": (188, 142, 66),
+        "floor_fill": (22, 26, 48),
+        "floor_line": (118, 94, 58),
+        "panel_bg": (16, 22, 50),
+        "panel_border": (242, 206, 124),
+        "panel_accent": (146, 208, 248),
+        "text_primary": (248, 244, 226),
+        "text_muted": (168, 188, 222),
+        "block_bg": (32, 48, 94),
+        "block_border": (242, 206, 124),
+        "block_hi": (64, 96, 164),
+        "block_text": (250, 246, 232),
+        "active_bg": (236, 184, 56),
+        "active_border": (255, 246, 194),
+        "active_text": (32, 22, 10),
+        "ok_bg": (28, 128, 108),
+        "ok_border": (152, 248, 218),
+        "ok_text": (240, 255, 248),
+        "err_bg": (142, 44, 68),
+        "err_border": (252, 178, 188),
+        "err_text": (255, 236, 238),
+        "slot_bg": (12, 16, 38),
+        "slot_border": (146, 178, 224),
+        "slot_hi_border": (255, 222, 84),
+    },
 }
 
 # Maps platformer theme names to classroom theme keys
@@ -190,6 +266,10 @@ _THEME_ALIAS = {
     "retro_crt": "retro_crt",
     "retro_dark": "retro_crt",
     "amber_terminal": "retro_crt",
+    "paris_nuit": "paris_nuit",
+    "paris": "paris_nuit",
+    "observatory": "observatory",
+    "planetarium": "observatory",
 }
 
 
@@ -467,6 +547,116 @@ def build_classroom_backdrop(theme, width=900, height=650, hud_height=50):
             pygame.draw.line(backdrop, theme["amber_hi"], (cx, cy), (cx + dx * b, cy), 2)
             pygame.draw.line(backdrop, theme["amber_hi"], (cx, cy), (cx, cy + dy * b), 2)
 
+    elif style == "paris_nuit":
+        top_c, mid_c, bot_c = theme["bg_top"], theme["bg_mid"], theme["bg_bot"]
+        bands = 24
+        band_h = play_h // bands + 1
+        for i in range(bands):
+            t = i / max(1, bands - 1)
+            col = _lerp_color(top_c, mid_c, t / 0.58) if t < 0.58 else _lerp_color(mid_c, bot_c, (t - 0.58) / 0.42)
+            pygame.draw.rect(backdrop, col, (0, i * band_h, width, band_h))
+
+        floor_y = play_h - 110
+        # Three tall arched Parisian windows along the rear wall
+        win_top = 38
+        win_w = 180
+        win_h = floor_y - win_top - 42
+        for idx, wx in enumerate((72, 360, 648)):
+            wr = pygame.Rect(wx, win_top, win_w, win_h)
+            arch_rx = win_w // 2
+            arch_y = wr.top + 48
+            # Twilight sky inside window
+            pygame.draw.rect(backdrop, theme["win_sky_top"], (wr.left, arch_y, win_w, wr.bottom - arch_y))
+            pygame.draw.rect(backdrop, theme["win_sky_bot"], (wr.left, wr.bottom - 76, win_w, 76))
+            arch_pts = []
+            for s in range(17):
+                ang = math.pi - (math.pi * s / 16)
+                arch_pts.append((int(wr.centerx + math.cos(ang) * arch_rx), int(arch_y - math.sin(ang) * 48)))
+            pygame.draw.polygon(backdrop, theme["win_sky_top"], arch_pts)
+            # Distant mansard roof silhouette in window
+            pygame.draw.rect(backdrop, theme["roof_sil"], (wr.left + 8, wr.bottom - 38, win_w - 16, 38))
+            if idx == 2:
+                # Subtle Eiffel silhouette in right window
+                ex = wr.centerx + 16
+                ey = wr.bottom - 38
+                pygame.draw.polygon(backdrop, theme["roof_sil"], [(ex - 26, ey), (ex + 26, ey), (ex + 4, ey - 115), (ex - 4, ey - 115)])
+                pygame.draw.line(backdrop, theme["roof_sil"], (ex, ey - 115), (ex, ey - 130), 2)
+            # Window frame & mullions
+            pygame.draw.lines(backdrop, theme["iron_sage"], False, arch_pts, 3)
+            pygame.draw.rect(backdrop, theme["iron_sage"], (wr.left, arch_y, win_w, wr.bottom - arch_y), width=3)
+            pygame.draw.line(backdrop, theme["iron_dark"], (wr.centerx, wr.top + 6), (wr.centerx, wr.bottom), 2)
+            pygame.draw.line(backdrop, theme["iron_dark"], (wr.left, arch_y), (wr.right, arch_y), 2)
+            pygame.draw.line(backdrop, theme["iron_dark"], (wr.left, arch_y + 92), (wr.right, arch_y + 92), 2)
+
+        # Side Art Nouveau sage-green pilasters
+        pil_w = 22
+        for px in (0, width - pil_w):
+            pygame.draw.rect(backdrop, theme["iron_dark"], (px, 0, pil_w, play_h))
+            pygame.draw.line(backdrop, theme["iron_sage"], (px + 10, 12), (px + 10, play_h - 12), 2)
+        pygame.draw.line(backdrop, theme["gold_mid"], (pil_w, 0), (pil_w, play_h), 2)
+        pygame.draw.line(backdrop, theme["gold_mid"], (width - pil_w, 0), (width - pil_w, play_h), 2)
+
+        # Walnut wainscoting & parquet floor
+        pygame.draw.rect(backdrop, theme["walnut"], (pil_w, floor_y - 36, width - pil_w * 2, 36))
+        pygame.draw.line(backdrop, theme["gold_mid"], (pil_w, floor_y - 36), (width - pil_w, floor_y - 36), 2)
+        pygame.draw.rect(backdrop, theme["floor_fill"], (pil_w, floor_y, width - pil_w * 2, play_h - floor_y))
+        pygame.draw.rect(backdrop, theme["gold_hi"], (pil_w, floor_y, width - pil_w * 2, 3))
+        for px in range(pil_w + 30, width - pil_w, 64):
+            pygame.draw.line(backdrop, theme["floor_line"], (px, floor_y + 4), (px - 28, play_h), 1)
+            pygame.draw.line(backdrop, theme["floor_line"], (px, floor_y + 4), (px + 28, play_h), 1)
+
+    elif style == "observatory":
+        top_c, mid_c, bot_c = theme["bg_top"], theme["bg_mid"], theme["bg_bot"]
+        bands = 24
+        band_h = play_h // bands + 1
+        for i in range(bands):
+            t = i / max(1, bands - 1)
+            col = _lerp_color(top_c, mid_c, t / 0.55) if t < 0.55 else _lerp_color(mid_c, bot_c, (t - 0.55) / 0.45)
+            pygame.draw.rect(backdrop, col, (0, i * band_h, width, band_h))
+
+        floor_y = play_h - 110
+        # Curved observatory dome ribs overhead
+        cx0, cy0 = width // 2, floor_y + 30
+        for rx_r, ry_r, col, dashed in (
+            (260, 220, theme["chart_faint"], True),
+            (360, 310, theme["chart_brass"], False),
+            (470, 410, theme["chart_faint"], True),
+            (580, 510, theme["chart_brass"], False),
+        ):
+            pts = _arc_points(cx0, cy0, rx_r, ry_r, 185, 355, segments=44)
+            if dashed:
+                for idx in range(0, len(pts) - 1, 2):
+                    pygame.draw.line(backdrop, col, pts[idx], pts[idx + 1], 1)
+            else:
+                pygame.draw.lines(backdrop, col, False, pts, 1)
+
+        for deg in (-145, -120, -90, -60, -35):
+            rad = math.radians(deg)
+            pygame.draw.line(
+                backdrop, theme["chart_faint"],
+                (int(cx0 + math.cos(rad) * 180), int(cy0 + math.sin(rad) * 150)),
+                (int(cx0 + math.cos(rad) * 620), int(cy0 + math.sin(rad) * 530)),
+                1,
+            )
+
+        # Subtle background starfield dots & corner compass ornaments
+        for sx, sy in ((86, 62), (168, 128), (294, 48), (612, 56), (734, 118), (824, 72), (120, 240), (792, 232)):
+            pygame.draw.circle(backdrop, theme["star_ivory"], (sx, sy), 2)
+        for rx, ry in ((56, 56), (width - 56, 56)):
+            pygame.draw.circle(backdrop, theme["chart_brass"], (rx, ry), 22, width=1)
+            pygame.draw.line(backdrop, theme["chart_brass"], (rx - 28, ry), (rx + 28, ry), 1)
+            pygame.draw.line(backdrop, theme["chart_brass"], (rx, ry - 28), (rx, ry + 28), 1)
+
+        # Planetarium inlaid floor with brass sill and concentric floor arcs
+        pygame.draw.rect(backdrop, theme["floor_fill"], (0, floor_y, width, play_h - floor_y))
+        pygame.draw.rect(backdrop, theme["gold_hi"], (0, floor_y, width, 3))
+        pygame.draw.rect(backdrop, theme["gold_mid"], (0, floor_y + 3, width, 3))
+        pygame.draw.rect(backdrop, theme["slate_dark"], (0, floor_y + 6, width, 2))
+        for rx_f in (190, 320, 460):
+            f_pts = _arc_points(width // 2, play_h + 40, rx_f, 120, 195, 345, segments=30)
+            pygame.draw.lines(backdrop, theme["floor_line"], False, f_pts, 1)
+        pygame.draw.rect(backdrop, theme["chart_brass"], (10, 10, width - 20, play_h - 20), width=1)
+
     else:
         top_c, bot_c = theme["bg_top"], theme["bg_bot"]
         bands = 16
@@ -555,6 +745,44 @@ def draw_themed_panel(surface, theme, rect, variant="header", border_override=No
             pygame.draw.rect(surface, accent, (sx, sy, 4, 4))
         return
 
+    if style == "paris_nuit":
+        pygame.draw.rect(surface, bg, rect, border_radius=4)
+        pygame.draw.rect(surface, theme["iron_dark"], rect.inflate(4, 4), width=2, border_radius=4)
+        pygame.draw.rect(surface, border, rect, width=2, border_radius=4)
+        if rect.w > 22 and rect.h > 18:
+            pygame.draw.rect(surface, accent, rect.inflate(-8, -8), width=1, border_radius=2)
+        for cx, cy in (
+            (rect.left + 6, rect.top + 6), (rect.right - 6, rect.top + 6),
+            (rect.left + 6, rect.bottom - 6), (rect.right - 6, rect.bottom - 6),
+        ):
+            pygame.draw.circle(surface, border, (cx, cy), 2)
+        if variant == "header":
+            ear_h = max(12, rect.h - 18)
+            ear_y = rect.centery - ear_h // 2
+            for ex in (rect.left - 7, rect.right):
+                ear = pygame.Rect(ex, ear_y, 7, ear_h)
+                pygame.draw.rect(surface, theme["iron_dark"], ear)
+                pygame.draw.rect(surface, border, ear, width=2)
+        return
+
+    if style == "observatory":
+        pygame.draw.rect(surface, bg, rect)
+        pygame.draw.rect(surface, theme["slate_dark"], rect.inflate(4, 4), width=2)
+        pygame.draw.rect(surface, border, rect, width=2)
+        if rect.w > 22 and rect.h > 18:
+            pygame.draw.rect(surface, accent, rect.inflate(-8, -8), width=1)
+        for cx, cy in (
+            (rect.left + 6, rect.top + 6), (rect.right - 6, rect.top + 6),
+            (rect.left + 6, rect.bottom - 6), (rect.right - 6, rect.bottom - 6),
+        ):
+            pygame.draw.circle(surface, border, (cx, cy), 2)
+        if variant == "header":
+            pygame.draw.circle(surface, bg, (rect.left - 4, rect.centery), 7)
+            pygame.draw.circle(surface, border, (rect.left - 4, rect.centery), 7, width=2)
+            pygame.draw.circle(surface, bg, (rect.right + 4, rect.centery), 7)
+            pygame.draw.circle(surface, border, (rect.right + 4, rect.centery), 7, width=2)
+        return
+
     radius = 16 if variant == "pill" else 10
     pygame.draw.rect(surface, bg, rect, border_radius=radius)
     pygame.draw.rect(surface, border, rect, width=2, border_radius=radius)
@@ -618,6 +846,27 @@ def draw_themed_block(surface, theme, rect, label="", font=None, state="normal")
         if rect.w >= 24 and rect.h >= 24:
             pygame.draw.line(surface, border, (rect.left + 6, rect.top + 5), (rect.right - 6, rect.top + 5), 1)
             pygame.draw.rect(surface, border, (rect.left + 4, rect.bottom - 7, 6, 3))
+
+    elif style == "paris_nuit":
+        pygame.draw.rect(surface, bg, rect, border_radius=5)
+        if state == "normal":
+            hi_rect = pygame.Rect(rect.x + 3, rect.y + 3, rect.w - 6, max(4, rect.h // 6))
+            pygame.draw.rect(surface, theme["block_hi"], hi_rect, border_radius=3)
+        pygame.draw.rect(surface, border, rect, width=2, border_radius=5)
+        if rect.w >= 28 and rect.h >= 28:
+            pygame.draw.rect(surface, theme["gold_mid"], rect.inflate(-8, -8), width=1, border_radius=3)
+
+    elif style == "observatory":
+        pygame.draw.rect(surface, bg, rect)
+        pygame.draw.rect(surface, theme["slate_dark"], rect, width=2)
+        pygame.draw.rect(surface, border, rect.inflate(-2, -2), width=2)
+        if rect.w >= 28 and rect.h >= 28:
+            pygame.draw.rect(surface, theme["panel_accent"] if state == "normal" else border, rect.inflate(-9, -9), width=1)
+        for sx, sy in (
+            (rect.left + 5, rect.top + 5), (rect.right - 7, rect.top + 5),
+            (rect.left + 5, rect.bottom - 7), (rect.right - 7, rect.bottom - 7),
+        ):
+            pygame.draw.rect(surface, border, (sx, sy, 2, 2))
 
     else:
         pygame.draw.rect(surface, bg, rect, border_radius=8)
@@ -685,6 +934,29 @@ def draw_themed_slot(surface, theme, rect, label="", font=None, filled=False, hi
             pygame.draw.line(surface, border, (cx - 10, cy), (cx + 10, cy), 1)
             pygame.draw.line(surface, border, (cx, cy - 10), (cx, cy + 10), 1)
 
+    elif style == "paris_nuit":
+        pygame.draw.rect(surface, bg, rect, border_radius=5)
+        _draw_dashed_rect(surface, border, rect, dash_len=8, gap_len=5, width=2)
+        b = min(9, rect.w // 4, rect.h // 4)
+        for (cx, cy, dx, dy) in (
+            (rect.left + 3, rect.top + 3, 1, 1), (rect.right - 3, rect.top + 3, -1, 1),
+            (rect.left + 3, rect.bottom - 3, 1, -1), (rect.right - 3, rect.bottom - 3, -1, -1),
+        ):
+            pygame.draw.line(surface, theme["gold_hi"], (cx, cy), (cx + dx * b, cy), 2)
+            pygame.draw.line(surface, theme["gold_hi"], (cx, cy), (cx, cy + dy * b), 2)
+        if not filled and not label:
+            _draw_diamond(surface, theme["gold_mid"], rect.centerx, rect.centery, 6, width=1)
+
+    elif style == "observatory":
+        pygame.draw.rect(surface, bg, rect)
+        _draw_dashed_rect(surface, border, rect, dash_len=7, gap_len=5, width=2)
+        if not filled and not label:
+            cx, cy = rect.center
+            c_col = border if highlighted else theme["gold_mid"]
+            pygame.draw.circle(surface, c_col, (cx, cy), 7, width=1)
+            pygame.draw.line(surface, c_col, (cx - 11, cy), (cx + 11, cy), 1)
+            pygame.draw.line(surface, c_col, (cx, cy - 11), (cx, cy + 11), 1)
+
     else:
         pygame.draw.rect(surface, bg, rect, border_radius=8)
         pygame.draw.rect(surface, border, rect, width=3 if highlighted else 2, border_radius=8)
@@ -702,22 +974,24 @@ def draw_themed_button(surface, theme, rect, label, font, hovered=False):
 
 # -------------------------------------------------------------
 # STANDALONE PREVIEW HARNESS
-# Run: python3 classroom_themes.py [classic|art_deco|blueprint|karateka|retro_crt]
+# Run: python3 classroom_themes.py [classic|art_deco|blueprint|karateka|retro_crt|paris_nuit|observatory]
 # -------------------------------------------------------------
 if __name__ == "__main__":
     pygame.init()
     W, H, HUD_H = 900, 650, 50
     screen = pygame.display.set_mode((W, H))
-    pygame.display.set_caption("Classroom Themes — [1] Classic  [2] Art Deco  [3] Blueprint  [4] Karateka  [5] Retro CRT")
+    pygame.display.set_caption(
+        "Classroom Themes — [1] Classic  [2] Art Deco  [3] Blueprint  [4] Karateka  [5] Retro CRT  [6] Paris Nuit  [7] Observatory"
+    )
     clock = pygame.time.Clock()
 
     font_lg = pygame.font.SysFont("arial", 30, bold=True)
     font_md = pygame.font.SysFont("arial", 22, bold=True)
     font_sm = pygame.font.SysFont("arial", 16, bold=True)
 
-    order = ["classic", "art_deco", "blueprint", "karateka", "retro_crt"]
-    arg = sys.argv[1] if len(sys.argv) > 1 else "karateka"
-    current_key = _THEME_ALIAS.get(arg, "karateka")
+    order = ["classic", "art_deco", "blueprint", "karateka", "retro_crt", "paris_nuit", "observatory"]
+    arg = sys.argv[1] if len(sys.argv) > 1 else "paris_nuit"
+    current_key = _THEME_ALIAS.get(arg, "paris_nuit")
 
     theme = CLASSROOM_THEMES[current_key]
     backdrop = build_classroom_backdrop(theme, W, H, HUD_H)
@@ -730,14 +1004,14 @@ if __name__ == "__main__":
             elif ev.type == pygame.KEYDOWN:
                 if ev.key == pygame.K_ESCAPE:
                     running = False
-                elif pygame.K_1 <= ev.key <= pygame.K_5:
+                elif pygame.K_1 <= ev.key <= pygame.K_7:
                     current_key = order[ev.key - pygame.K_1]
                     theme = CLASSROOM_THEMES[current_key]
                     backdrop = build_classroom_backdrop(theme, W, H, HUD_H)
 
         screen.fill((16, 20, 32), (0, 0, W, HUD_H))
         hud_txt = font_sm.render(
-            f"THEME: {current_key.upper()}  |  [1] Classic  [2] Art Deco  [3] Blueprint  [4] Karateka  [5] Retro CRT",
+            f"THEME: {current_key.upper()}  |  [1] Classic  [2] Art Deco  [3] Blueprint  [4] Karateka  [5] CRT  [6] Paris  [7] Obs",
             True, (255, 224, 96),
         )
         screen.blit(hud_txt, hud_txt.get_rect(center=(W // 2, HUD_H // 2)))

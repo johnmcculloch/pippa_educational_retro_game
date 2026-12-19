@@ -198,7 +198,9 @@ class FrenchSentenceTrainScene:
             else:
                 self.feedback_msg = f"Super ! « {built_so_far} ... »"
                 self.feedback_color = COLOR_SUCCESS
-                self.director.speech.speak(carriage.word, lang="fr")
+                spoken_word = carriage.word.strip(".,!?;:«»\"' ")
+                if spoken_word and any(ch.isalnum() for ch in spoken_word):
+                    self.director.speech.speak(spoken_word, lang="fr")
         else:
             self.director.sfx.play_buzz()
             carriage.reset()
