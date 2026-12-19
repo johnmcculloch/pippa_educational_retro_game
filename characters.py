@@ -6,7 +6,7 @@ CHARACTERS = {
     "pippa": {
         "name": "Pippa",
         "title": "Curious Adventurer",
-        "desc_en": "Quick thinker and math whiz ready for any maze puzzle!",
+        "desc_en": "Quick thinker and math whiz ready for any platform adventure!",
         "desc_fr": "Esprit vif et as des maths, prête pour chaque énigme !",
     },
     "marryo": {
