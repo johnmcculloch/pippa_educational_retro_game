@@ -9,6 +9,7 @@ import hashlib
 import shutil
 import tempfile
 import threading
+import time
 import subprocess
 import importlib
 
@@ -65,6 +66,8 @@ COLOR_SCHOOL_DONE = (75, 85, 105)
 COLOR_RUBY = (239, 68, 68)
 COLOR_EMERALD = (16, 185, 129)
 COLOR_DIAMOND = (56, 189, 248)
+
+CUSTOM_THEMES = ("paris_nuit", "blueprint", "observatory", "art_deco", "karateka", "retro_crt")
 
 FONT_BIG = pygame.font.Font(None, 72)
 FONT_MED = pygame.font.Font(None, 36)
@@ -316,26 +319,61 @@ class SmartSpeechEngine:
         self.is_downloading = False
         self.fallback_proc = None
         self.gtts_cls = None
+        self._req_id = 0
+        self._gtts_cooldown_until = 0.0
         self._macos_fr_voice = None
+        self._macos_en_voice = None
+        self._has_ffmpeg = False
 
         if not IS_WEB:
+            # Clean up any leftover 0-byte .mp3 or interrupted _tmp_ files
+            try:
+                for fname in os.listdir(self.cache_dir):
+                    fpath = os.path.join(self.cache_dir, fname)
+                    if fname.startswith("_tmp_") or (fname.endswith(".mp3") and os.path.getsize(fpath) == 0):
+                        os.remove(fpath)
+            except OSError:
+                pass
+
             try:
                 self.gtts_cls = importlib.import_module("gtts").gTTS
             except Exception:
                 self.gtts_cls = None
+            self._has_ffmpeg = bool(shutil.which("ffmpeg"))
             if shutil.which("say"):
-                self._macos_fr_voice = self._detect_macos_fr_voice()
+                self._macos_fr_voice, self._macos_en_voice = self._detect_macos_voices()
 
-    def _detect_macos_fr_voice(self):
+    def _detect_macos_voices(self):
+        fr_voice = None
+        en_voice = None
         try:
             res = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, timeout=3)
             installed = {line.split()[0] for line in res.stdout.splitlines() if line.strip()}
             for candidate in ("Thomas", "Amélie", "Audrey", "Aurélie"):
                 if candidate in installed:
-                    return candidate
+                    fr_voice = candidate
+                    break
+            for candidate in ("Samantha", "Daniel", "Karen", "Moira", "Tessa", "Alex"):
+                if candidate in installed:
+                    en_voice = candidate
+                    break
         except Exception:
             pass
-        return None
+        return fr_voice, en_voice
+
+    def _convert_mp3_to_ogg(self, mp3_path, ogg_path):
+        commands = [
+            ["ffmpeg", "-y", "-i", mp3_path, "-ac", "2", "-c:a", "vorbis", "-strict", "-2", "-b:a", "64k", ogg_path],
+            ["ffmpeg", "-y", "-i", mp3_path, "-ac", "2", "-c:a", "libvorbis", "-q:a", "2", ogg_path],
+        ]
+        for cmd in commands:
+            try:
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+                if res.returncode == 0 and os.path.exists(ogg_path) and os.path.getsize(ogg_path) > 0:
+                    return True
+            except Exception:
+                pass
+        return False
 
     def is_busy(self):
         ch_busy = self.voice_channel.get_busy() if self.voice_channel else False
@@ -343,6 +381,7 @@ class SmartSpeechEngine:
         return self.is_downloading or ch_busy or proc_busy
 
     def stop(self):
+        self._req_id += 1
         self.is_downloading = False
         if self._web_sound:
             try:
@@ -426,22 +465,54 @@ class SmartSpeechEngine:
                     if self._play_file(path):
                         return
 
-        # 3. Desktop live gTTS download & cache
-        if self.gtts_cls is not None:
+        # 3. Desktop live gTTS download & atomic cache (with 429 cooldown circuit-breaker)
+        if self.gtts_cls is not None and time.monotonic() >= self._gtts_cooldown_until:
+            self._req_id += 1
+            req_id = self._req_id
+            target_ogg = self._candidate_paths(text, lang, "ogg")[0]
             target_mp3 = self._candidate_paths(text, lang, "mp3")[0]
+            tmp_mp3 = os.path.join(self.cache_dir, f"_tmp_{os.getpid()}_{req_id}.mp3")
+            tmp_ogg = os.path.join(self.cache_dir, f"_tmp_{os.getpid()}_{req_id}.ogg")
             self.is_downloading = True
 
             def _download_and_play():
                 try:
                     tts = self.gtts_cls(text=text, lang=lang, slow=(lang == "fr"))
-                    tts.save(target_mp3)
-                    if self.is_downloading:
-                        if not self._play_file(target_mp3):
+                    tts.save(tmp_mp3)
+                    if not os.path.exists(tmp_mp3) or os.path.getsize(tmp_mp3) == 0:
+                        raise RuntimeError("Empty gTTS output")
+
+                    saved_path = None
+                    if self._has_ffmpeg and self._convert_mp3_to_ogg(tmp_mp3, tmp_ogg):
+                        if os.path.exists(tmp_ogg) and os.path.getsize(tmp_ogg) > 0:
+                            os.replace(tmp_ogg, target_ogg)
+                            saved_path = target_ogg
+                    if saved_path is None:
+                        os.replace(tmp_mp3, target_mp3)
+                        saved_path = target_mp3
+
+                    if req_id == self._req_id:
+                        if not self._play_file(saved_path):
                             self._system_fallback(text, lang)
-                except Exception:
-                    self._system_fallback(text, lang)
+                except Exception as e:
+                    err_str = str(e)
+                    if "429" in err_str or "Too Many Requests" in err_str:
+                        self._gtts_cooldown_until = time.monotonic() + 300.0
+                        print("[TTS] Google gTTS rate-limited (HTTP 429); pausing live cache downloads for 5m and using native voice.")
+                    else:
+                        self._gtts_cooldown_until = time.monotonic() + 60.0
+                        print(f"[TTS] Live gTTS unavailable ({e}); pausing live cache downloads for 60s and using native voice.")
+                    if req_id == self._req_id:
+                        self._system_fallback(text, lang)
                 finally:
-                    self.is_downloading = False
+                    for p in (tmp_mp3, tmp_ogg):
+                        if os.path.exists(p):
+                            try:
+                                os.remove(p)
+                            except OSError:
+                                pass
+                    if req_id == self._req_id:
+                        self.is_downloading = False
 
             threading.Thread(target=_download_and_play, daemon=True).start()
         else:
@@ -463,9 +534,10 @@ class SmartSpeechEngine:
             return
         try:
             if shutil.which("say"):
-                rate = "130" if lang == "fr" else "155"
-                if lang == "fr" and self._macos_fr_voice:
-                    cmd = ["say", "-v", self._macos_fr_voice, "-r", rate, text]
+                rate = "130" if lang == "fr" else "175"
+                voice = self._macos_fr_voice if lang == "fr" else self._macos_en_voice
+                if voice:
+                    cmd = ["say", "-v", voice, "-r", rate, text]
                 else:
                     cmd = ["say", "-r", rate, text]
                 self.fallback_proc = subprocess.Popen(cmd)
@@ -1197,7 +1269,7 @@ class GameDirector:
         self.last_school = "en"
         self.player_name = "PIPPA"
         self.character_key = character_key
-        self.current_theme = "classic"
+        self.current_theme = "paris_nuit"
 
         self.practice_mode = False
         self.practice_lang = "fr"
@@ -1268,12 +1340,12 @@ class GameDirector:
         if overworld_type == "platformer" and self.worlds:
             world_id = cfg.get("world_id", "WORLD_1")
             w_data = self.worlds.get(world_id) or next(iter(self.worlds.values()))
-            self.current_theme = w_data.get("theme", "sunny")
+            self.current_theme = w_data.get("theme", "paris_nuit")
             self.overworld_scene = PlatformerScene(
                 self, w_data["layout"], theme_name=self.current_theme
             )
         else:
-            self.current_theme = "classic"
+            self.current_theme = cfg.get("theme", "paris_nuit")
             maze_id = cfg.get("maze_id", "MAZE_A")
             layout = self.mazes.get(maze_id) or next(iter(self.mazes.values()))
             self.overworld_scene = MazeScene(self, layout)
@@ -1302,6 +1374,8 @@ class GameDirector:
     def launch_practice_scene(self, scene_key, lang):
         self.speech.stop()
         self.language = lang
+        pool = [t for t in CUSTOM_THEMES if t != self.current_theme] or list(CUSTOM_THEMES)
+        self.current_theme = random.choice(pool)
         cfg = LEVELS.get(1, {})
         quota = 999
         if scene_key == "addition":
@@ -1350,66 +1424,84 @@ class GameDirector:
         self.language = lang
         self.last_school = lang
         cfg = LEVELS.get(self.current_level, LEVELS.get(1, {}))
-        quota = cfg.get("challenges_per_school", 5)
+        default_quota = cfg.get("challenges_per_school", 3)
         tiers = cfg.get("tiers", ["TIER_1", "TIER_2"])
 
         if lang == "fr":
+            fr_quota = cfg.get("french_challenges", default_quota)
+            fr_theme = cfg.get("french_theme", cfg.get("classroom_theme"))
             fr_type = cfg.get("french_scene_type", "french_words")
             if fr_type == "french_spelling":
-                self.active_scene = FrenchSpellingScene(self, total_challenges=quota, tier=tiers)
+                self.active_scene = FrenchSpellingScene(
+                    self, total_challenges=fr_quota, tier=tiers, theme_name=fr_theme
+                )
             elif fr_type == "french_sentence":
-                self.active_scene = FrenchSentenceTrainScene(self, total_challenges=quota, tier=tiers)
+                self.active_scene = FrenchSentenceTrainScene(
+                    self, total_challenges=fr_quota, tier=tiers, theme_name=fr_theme
+                )
             elif fr_type == "french_words":
-                self.active_scene = FrenchWordContextScene(self, total_challenges=quota, tier=tiers)
+                self.active_scene = FrenchWordContextScene(
+                    self, total_challenges=fr_quota, tier=tiers, theme_name=fr_theme
+                )
             elif fr_type == "compare":
                 self.active_scene = CompareScene(
                     self,
-                    total_challenges=quota,
+                    total_challenges=fr_quota,
                     language=lang,
                     mode=cfg.get("compare_mode", "operator"),
+                    theme_name=fr_theme,
+                    num_range=cfg.get("compare_range", (10, 99)),
                 )
             elif fr_type == "number_bond":
                 self.active_scene = NumberBondScene(
                     self,
-                    total_challenges=quota,
+                    total_challenges=fr_quota,
                     language=lang,
                     mode=cfg.get("bond_mode", "progressive"),
                     stages=cfg.get("bond_stages"),
                     whole_range=cfg.get("bond_whole_range", (5, 10)),
+                    theme_name=fr_theme,
                 )
             else:
                 self.active_scene = AdditionCarryoverScene(
                     self,
-                    total_challenges=quota,
+                    total_challenges=fr_quota,
                     language=lang,
                     num1_range=cfg.get("num1_range", (10, 19)),
                     num2_range=cfg.get("num2_range", (4, 19)),
+                    theme_name=fr_theme,
                 )
         else:
+            en_quota = cfg.get("english_challenges", default_quota)
+            en_theme = cfg.get("english_theme", cfg.get("classroom_theme"))
             en_type = cfg.get("english_scene_type", cfg.get("scene_type", "addition"))
             if en_type == "compare":
                 self.active_scene = CompareScene(
                     self,
-                    total_challenges=quota,
+                    total_challenges=en_quota,
                     language=lang,
                     mode=cfg.get("compare_mode", "operator"),
+                    theme_name=en_theme,
+                    num_range=cfg.get("compare_range", (10, 99)),
                 )
             elif en_type == "number_bond":
                 self.active_scene = NumberBondScene(
                     self,
-                    total_challenges=quota,
+                    total_challenges=en_quota,
                     language=lang,
                     mode=cfg.get("bond_mode", "progressive"),
                     stages=cfg.get("bond_stages"),
                     whole_range=cfg.get("bond_whole_range", (5, 10)),
+                    theme_name=en_theme,
                 )
             else:
                 self.active_scene = AdditionCarryoverScene(
                     self,
-                    total_challenges=quota,
+                    total_challenges=en_quota,
                     language=lang,
                     num1_range=cfg.get("num1_range", (10, 19)),
                     num2_range=cfg.get("num2_range", (4, 19)),
+                    theme_name=en_theme,
                 )
 
     def exit_school(self):
