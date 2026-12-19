@@ -418,7 +418,7 @@
 [TIER_4] | par | Entre ___ la porte de la classe. | Entre par la porte de la classe.
 [TIER_4] | par | Le soleil brille ___ une belle journée. | Le soleil brille par une belle journée.
 [TIER_4] | par | L'oiseau passe ___ dessus le grand mur. | L'oiseau passe par dessus le grand mur.
-[TIER_4] | donne | ___ -moi ton crayon vert, s'il te plaît. | Donne -moi ton crayon vert, s'il te plaît.
+[TIER_4] | donne | ___-moi ton crayon vert, s'il te plaît. | Donne-moi ton crayon vert, s'il te plaît.
 [TIER_4] | donne | La maman ___ un bonbon à son enfant. | La maman donne un bonbon à son enfant.
 [TIER_4] | donne | Paul ___ une pomme rouge à son ami. | Paul donne une pomme rouge à son ami.
 [TIER_4] | donne | Le maître ___ un livre à chaque élève. | Le maître donne un livre à chaque élève.
@@ -490,7 +490,7 @@
 [TIER_4] | quand | Range tes livres ___ tu as fini ton travail. | Range tes livres quand tu as fini ton travail.
 [TIER_4] | elle | La petite fille sourit, ___ est contente. | La petite fille sourit, elle est contente.
 [TIER_4] | elle | Regarde Marie, ___ dessine une fleur bleue. | Regarde Marie, elle dessine une fleur bleue.
-[TIER_4] | elle | La chatte cherche ___ petit chaton gris. | La chatte cherche elle petit chaton gris.
+[TIER_4] | elle | La chatte cherche son chaton, ___ miaule fort. | La chatte cherche son chaton, elle miaule fort.
 [TIER_4] | elle | Maman prépare le goûter, ___ est gentille. | Maman prépare le goûter, elle est gentille.
 [TIER_4] | elle | Ma sœur lit un livre, ___ aime les histoires. | Ma sœur lit un livre, elle aime les histoires.
 [TIER_4] | fille | La petite ___ dessine une jolie fleur. | La petite fille dessine une jolie fleur.
