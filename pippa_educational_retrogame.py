@@ -1294,6 +1294,10 @@ class GameDirector:
         self.maze_scene = None
         self.active_scene = StartScene(self)
 
+        self._screenshot_pending = False
+        self._screenshot_toast_msg = ""
+        self._screenshot_toast_timer = 0
+
     def init_controller(self):
         try:
             if pygame.joystick.get_count() > 0:
@@ -1572,6 +1576,32 @@ class GameDirector:
             self.init_controller()
         elif event.type == pygame.JOYDEVICEREMOVED:
             self.controller = None
+        elif not IS_WEB and event.type == pygame.KEYDOWN and event.key == pygame.K_F12:
+            self._screenshot_pending = True
+
+    def _save_screenshot(self, surface):
+        try:
+            out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs", "screenshots")
+            os.makedirs(out_dir, exist_ok=True)
+            scene_name = self.active_scene.__class__.__name__
+            theme = getattr(self.active_scene, "theme_name", None) or getattr(self, "current_theme", "")
+            timestamp = time.strftime("%Y%m%d_%H%M%S")
+            stem = f"shot_{scene_name}_{theme}_{timestamp}" if theme else f"shot_{scene_name}_{timestamp}"
+            filename = f"{stem}.png"
+            filepath = os.path.join(out_dir, filename)
+            counter = 2
+            while os.path.exists(filepath):
+                filename = f"{stem}_{counter}.png"
+                filepath = os.path.join(out_dir, filename)
+                counter += 1
+            pygame.image.save(surface, filepath)
+            print(f"[Screenshot] Saved: {filepath}")
+            self._screenshot_toast_msg = f"Saved: {filename}"
+            self._screenshot_toast_timer = 90
+        except Exception as e:
+            print(f"[Screenshot] Failed to save screenshot: {e}")
+            self._screenshot_toast_msg = "Screenshot failed"
+            self._screenshot_toast_timer = 90
 
     # ---- Unified Frame Methods (Used by main.py & Desktop Loop) ----
     def handle_event(self, event):
@@ -1605,6 +1635,20 @@ class GameDirector:
             (StartScene, ModeSelectScene, NameEntryScene, PracticeSelectScene, CharacterSelectScene),
         ):
             draw_persistent_hud(surface, self)
+
+        if self._screenshot_pending:
+            self._screenshot_pending = False
+            self._save_screenshot(surface)
+
+        if self._screenshot_toast_timer > 0:
+            self._screenshot_toast_timer -= 1
+            toast_surf = FONT_TINY.render(self._screenshot_toast_msg, True, COLOR_ACCENT)
+            pill_w = toast_surf.get_width() + 24
+            pill_h = toast_surf.get_height() + 12
+            pill_rect = pygame.Rect(WIDTH - pill_w - 14, HEIGHT - pill_h - 14, pill_w, pill_h)
+            pygame.draw.rect(surface, (18, 20, 28), pill_rect, border_radius=8)
+            pygame.draw.rect(surface, COLOR_ACCENT, pill_rect, 2, border_radius=8)
+            surface.blit(toast_surf, toast_surf.get_rect(center=pill_rect.center))
 
 
 # -------------------------------------------------------------
