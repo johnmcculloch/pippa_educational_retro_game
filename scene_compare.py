@@ -83,11 +83,15 @@ class PushableBlock:
 
 
 class CompareScene:
-    def __init__(self, director, total_challenges=4, language=None, mode="operator", theme_name=None):
+    def __init__(self, director, total_challenges=4, language=None, mode="operator",
+                 theme_name=None, num_range=(10, 99)):
         self.director = director
         self.language = language or getattr(director, "language", "en")
         self.mode = mode
         self.remaining_challenges = total_challenges
+        lo = max(1, min(95, int(num_range[0])))
+        hi = max(lo + 4, min(99, int(num_range[1])))
+        self.num_range = (lo, hi)
         self.carry = CarryManager()
 
         # Classroom theme & pre-baked backdrop
@@ -131,14 +135,15 @@ class CompareScene:
         self.player_rect.topleft = (420, 555)
 
         if self.mode == "operator":
+            lo, hi = self.num_range
             if random.random() < 0.25:
-                self.num1 = random.randint(10, 99)
+                self.num1 = random.randint(lo, hi)
                 self.num2 = self.num1
             else:
-                self.num1 = random.randint(10, 99)
-                self.num2 = random.randint(10, 99)
+                self.num1 = random.randint(lo, hi)
+                self.num2 = random.randint(lo, hi)
                 while self.num2 == self.num1:
-                    self.num2 = random.randint(10, 99)
+                    self.num2 = random.randint(lo, hi)
 
             if self.num1 < self.num2:
                 self.correct_op = "<"
@@ -161,21 +166,25 @@ class CompareScene:
         else:  # mode == "adjust_number"
             self.adjust_side = random.choice(["left", "right"])
             self.correct_op = random.choice(["<", ">", "="])
-            fixed_val = random.randint(15, 85)
+            lo, hi = self.num_range
+            fixed_lo = max(10, lo + 4)
+            fixed_hi = max(fixed_lo + 1, min(95, hi - 4))
+            fixed_val = random.randint(fixed_lo, fixed_hi)
+            clamp_lo, clamp_hi = max(10, lo), min(95, hi)
 
             if self.adjust_side == "left":
                 self.num2 = fixed_val
                 offset = random.choice([-4, -3, -2, 2, 3, 4])
-                self.player_num = max(10, min(95, fixed_val + offset))
+                self.player_num = max(clamp_lo, min(clamp_hi, fixed_val + offset))
                 while self._is_equation_true(self.player_num, self.correct_op, self.num2):
-                    self.player_num = random.randint(10, 95)
+                    self.player_num = random.randint(clamp_lo, clamp_hi)
                 center_x = 270
             else:
                 self.num1 = fixed_val
                 offset = random.choice([-4, -3, -2, 2, 3, 4])
-                self.player_num = max(10, min(95, fixed_val + offset))
+                self.player_num = max(clamp_lo, min(clamp_hi, fixed_val + offset))
                 while self._is_equation_true(self.num1, self.correct_op, self.player_num):
-                    self.player_num = random.randint(10, 95)
+                    self.player_num = random.randint(clamp_lo, clamp_hi)
                 center_x = 630
 
             self.active_num_box.center = (center_x, 260)
@@ -250,7 +259,7 @@ class CompareScene:
             self.spawn_new_problem()
         else:
             self.state = "DISMISSED"
-            msg = "School Complete! Returning to Maze..." if self.language == "en" else "Bravo ! Fin des cours..."
+            msg = "School Complete! Back to the platform world!" if self.language == "en" else "Bravo ! Fin des cours, retour à l'aventure !"
             self.feedback_msg = msg
             self.feedback_color = COLOR_SUCCESS
             self.director.speech.speak(msg, lang=self.language)
@@ -334,7 +343,12 @@ class CompareScene:
                 else f"Pas tout à fait ! {left_val} {self.correct_op} {right_val} est faux."
             )
             self.feedback_color = COLOR_FEEDBACK
-            self.director.speech.speak(self.feedback_msg, lang=lang)
+            spoken_err = (
+                "Not quite! Try adjusting the number again."
+                if lang == "en"
+                else "Pas tout à fait ! Ajuste encore le nombre."
+            )
+            self.director.speech.speak(spoken_err, lang=lang)
 
     def _handle_correct_solution(self, left_val, op_char, right_val):
         lang = self.language

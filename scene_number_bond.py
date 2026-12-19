@@ -834,9 +834,9 @@ class NumberBondScene:
             self.state = "DISMISSED"
             self.success_timer = 70
             msg = (
-                "Bravo ! Fin des cours, retour au village..."
+                "Bravo ! Fin des cours, retour à l'aventure !"
                 if self.language == "fr"
-                else "School Complete! Returning to the Maze..."
+                else "School Complete! Back to the platform world!"
             )
             self.feedback_msg = msg
             self.director.speech.speak(msg, lang=self.language)

@@ -256,9 +256,9 @@ CLASSROOM_THEMES = {
 
 # Maps platformer theme names to classroom theme keys
 _THEME_ALIAS = {
-    "sunny": "classic",
-    "sunset": "classic",
-    "starlight": "classic",
+    "sunny": "blueprint",
+    "sunset": "art_deco",
+    "starlight": "observatory",
     "classic": "classic",
     "art_deco": "art_deco",
     "blueprint": "blueprint",
@@ -281,7 +281,7 @@ def resolve_theme_name(director=None, theme_name=None):
         if not raw:
             ow = getattr(director, "overworld_scene", None)
             raw = getattr(ow, "theme_name", None)
-    return _THEME_ALIAS.get(raw, "classic")
+    return _THEME_ALIAS.get(raw, "paris_nuit")
 
 
 def get_classroom_theme(director=None, theme_name=None):

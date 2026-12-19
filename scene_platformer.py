@@ -51,11 +51,11 @@ class PlatformerScene:
     """
     handles_multitouch = True
 
-    def __init__(self, director, layout, theme_name="sunny"):
+    def __init__(self, director, layout, theme_name="paris_nuit"):
         self.director = director
         self.layout = layout
         self.theme_name = theme_name
-        self.theme = THEMES.get(theme_name, THEMES["sunny"])
+        self.theme = THEMES.get(theme_name, THEMES["paris_nuit"])
         self.tile_size = TILE_SIZE
 
         # World geometry & entities
@@ -878,7 +878,7 @@ if __name__ == "__main__":
     worlds = load_worlds()
     requested_theme = sys.argv[1].strip().lower() if len(sys.argv) > 1 else None
     world_key = "WORLD_2" if requested_theme == "art_deco" and "WORLD_2" in worlds else "WORLD_1"
-    w_data = worlds.get(world_key, {"layout": [], "theme": "sunny"})
+    w_data = worlds.get(world_key, {"layout": [], "theme": "paris_nuit"})
     theme_to_run = requested_theme or w_data["theme"]
     scene = PlatformerScene(director, w_data["layout"], theme_name=theme_to_run)
     director.overworld_scene = scene

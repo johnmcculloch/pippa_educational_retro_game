@@ -115,10 +115,10 @@ def load_raw_worlds(filepath):
     """Reads worlds.txt preserving exact order and '// Theme:' headers."""
     worlds = []
     if not os.path.exists(filepath):
-        return [{"id": "WORLD_1", "theme": "sunny", "grid": make_blank_grid(48)}]
+        return [{"id": "WORLD_1", "theme": "paris_nuit", "grid": make_blank_grid(48)}]
 
     current_id = None
-    current_theme = "sunny"
+    current_theme = "paris_nuit"
     current_lines = []
 
     with open(filepath, "r", encoding="utf-8") as f:
@@ -139,7 +139,7 @@ def load_raw_worlds(filepath):
                         "grid": normalize_grid(current_lines),
                     })
                 current_id = stripped[1:-1].strip()
-                current_theme = "sunny"
+                current_theme = "paris_nuit"
                 current_lines = []
             elif current_id is not None:
                 current_lines.append(line)
@@ -152,7 +152,7 @@ def load_raw_worlds(filepath):
         })
 
     if not worlds:
-        worlds.append({"id": "WORLD_1", "theme": "sunny", "grid": make_blank_grid(48)})
+        worlds.append({"id": "WORLD_1", "theme": "paris_nuit", "grid": make_blank_grid(48)})
     return worlds
 
 
