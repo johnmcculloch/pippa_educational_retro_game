@@ -176,8 +176,9 @@ def collect_sections():
         "Va sur le 1, appuie sur ENTRÉE pour le porter jusqu'à la case du haut !",
         "Maintenant, additionne la colonne des dizaines !",
         "Presque ! N'oublie pas d'additionner toute la colonne des dizaines.",
-        "Bravo ! Fin des cours, retour au labyrinthe...",
-        "Bravo ! Fin des cours, retour au village...",
+        "Bravo ! Fin des cours, retour à l'aventure !",
+        "Ajuste le nombre avec les leviers puis appuie sur ESPACE pour valider !",
+        "Pas tout à fait ! Ajuste encore le nombre.",
         "Bravo ! Atelier d'écriture terminé !",
         "Tout le monde à bord ! Le train des phrases est complet !",
     ]
@@ -186,8 +187,10 @@ def collect_sections():
         "Walk to the 1, press ENTER to pick it up, and carry it to the top box!",
         "Now add the tens column! Use Up and Down, then press SPACE or ENTER.",
         "Almost! Don't forget to add all the numbers in the tens column.",
-        "School Complete! Returning to the Maze...",
-        "School Complete! Returning to Maze...",
+        "School Complete! Back to the platform world!",
+        "Adjust the number with the levers, then press SPACE to confirm!",
+        "Try again! That's not the right symbol.",
+        "Not quite! Try adjusting the number again.",
         "Try again! That's not the right relation.",
     ]
     static_items = [(p, "fr") for p in fr_static] + [(p, "en") for p in en_static]
