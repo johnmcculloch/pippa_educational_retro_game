@@ -1284,7 +1284,8 @@ class GameDirector:
         self.init_controller()
 
         self.digit_w, self.digit_h = FONT_BIG.size("1")
-        self.math_player_sprite = load_character_sprite(self.character_key, target_height=self.digit_h)
+        self.player_sprite_h = 72
+        self.math_player_sprite = load_character_sprite(self.character_key, target_height=self.player_sprite_h)
         self.maze_player_sprite = load_character_sprite(self.character_key, target_height=34)
         self.player_sprite = self.math_player_sprite
 
@@ -1322,7 +1323,7 @@ class GameDirector:
 
     def set_character(self, char_key):
         self.character_key = char_key
-        self.math_player_sprite = load_character_sprite(char_key, target_height=self.digit_h)
+        self.math_player_sprite = load_character_sprite(char_key, target_height=self.player_sprite_h)
         self.maze_player_sprite = load_character_sprite(char_key, target_height=34)
         self.player_sprite = self.math_player_sprite
 

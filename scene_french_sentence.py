@@ -64,7 +64,8 @@ class FrenchSentenceTrainScene:
         else:
             self.active_tiers = list(tier)
 
-        self.player_rect = pygame.Rect(430, 560, director.digit_w, director.digit_h)
+        pw, ph = director.math_player_sprite.get_size()
+        self.player_rect = pygame.Rect(430, 560, pw, ph)
         self.speed = 5
 
         self.audio_rect = pygame.Rect(690, 98, 175, 42)
@@ -166,7 +167,7 @@ class FrenchSentenceTrainScene:
                 self.carriages.append(WordCarriage(w, center))
                 rx += cw + 28
 
-        self.player_rect.topleft = (430, 565)
+        self.player_rect.midbottom = (450, 632)
         self.state = "PLAYING"
         self.train_offset_x = 0
         self.first_try = True

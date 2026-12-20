@@ -105,7 +105,8 @@ class AdditionCarryoverScene:
         self.tile_w = max(48, director.digit_w)
         self.tile_h = max(48, director.digit_h)
 
-        self.player_rect = pygame.Rect(160, 480, director.digit_w, director.digit_h)
+        pw, ph = director.math_player_sprite.get_size()
+        self.player_rect = pygame.Rect(160, 480, pw, ph)
         self.speed = 5
 
         # Column layout coordinates

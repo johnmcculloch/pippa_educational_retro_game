@@ -330,7 +330,8 @@ class NumberBondScene:
         self.dragging_splitter = False
 
         # Character sprite & physics
-        self.player_rect = pygame.Rect(420, 550, director.digit_w, director.digit_h)
+        pw, ph = director.math_player_sprite.get_size()
+        self.player_rect = pygame.Rect(420, 550, pw, ph)
         self.speed = 5
 
         # Common state

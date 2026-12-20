@@ -115,7 +115,7 @@ class CarryManager:
                     self.carried_block = b
                     b.rect.center = pos
                     if player_rect:
-                        player_rect.midtop = (b.rect.centerx, min(590, b.rect.bottom + 4))
+                        player_rect.midtop = (b.rect.centerx, min(635 - player_rect.height, b.rect.bottom + 4))
                     if sfx and hasattr(sfx, "play_gem"):
                         sfx.play_gem()
                     return True
@@ -137,7 +137,7 @@ class CarryManager:
                 if player_rect:
                     player_rect.midtop = (
                         self.dragged_block.rect.centerx,
-                        min(590, self.dragged_block.rect.bottom + 4)
+                        min(635 - player_rect.height, self.dragged_block.rect.bottom + 4)
                     )
                 if target_rect and target_rect.inflate(24, 24).colliderect(self.dragged_block.rect):
                     b = self.dragged_block

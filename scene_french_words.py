@@ -56,7 +56,8 @@ class FrenchWordContextScene:
             self.active_tiers = list(tier)
 
         self.target_tier = " + ".join(self.active_tiers)
-        self.player_rect = pygame.Rect(100, 520, director.digit_w, director.digit_h)
+        pw, ph = director.math_player_sprite.get_size()
+        self.player_rect = pygame.Rect(100, 520, pw, ph)
         self.speed = 5
         self.slot_rect = pygame.Rect(0, 0, 130, 50)
 
@@ -148,7 +149,7 @@ class FrenchWordContextScene:
 
         self.feedback_msg = ""
         self.state = "PLAYING"
-        self.player_rect.topleft = (430, 575)
+        self.player_rect.midbottom = (450, 628)
         self.director.speech.speak(self.audio_prompt, lang="fr")
 
     def handle_event(self, event):

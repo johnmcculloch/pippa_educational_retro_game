@@ -98,7 +98,8 @@ class CompareScene:
         self.theme = get_classroom_theme(self.director, theme_name=theme_name)
         self.backdrop = build_classroom_backdrop(self.theme, 900, 650, 50)
 
-        self.player_rect = pygame.Rect(100, 500, director.digit_w, director.digit_h)
+        pw, ph = director.math_player_sprite.get_size()
+        self.player_rect = pygame.Rect(100, 500, pw, ph)
         self.speed = 5
 
         self.slot_rect = pygame.Rect(0, 0, 96, 96)
@@ -132,7 +133,7 @@ class CompareScene:
         self.state = "PLAYING"
         self.feedback_msg = ""
         self.first_try = True
-        self.player_rect.topleft = (420, 555)
+        self.player_rect.midbottom = (450, 626)
 
         if self.mode == "operator":
             lo, hi = self.num_range

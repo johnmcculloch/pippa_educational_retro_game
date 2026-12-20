@@ -58,7 +58,8 @@ class FrenchSpellingScene:
         else:
             self.active_tiers = list(tier)
 
-        self.player_rect = pygame.Rect(100, 520, director.digit_w, director.digit_h)
+        pw, ph = director.math_player_sprite.get_size()
+        self.player_rect = pygame.Rect(100, 520, pw, ph)
         self.speed = 5
 
         self.contexts = self.load_contexts(contexts_file, self.active_tiers)
@@ -187,12 +188,12 @@ class FrenchSpellingScene:
             by = 435 if idx % 2 == 0 else 480
             self.blocks.append(LetterBlock(ch, (bx, by)))
 
-        self.player_rect.topleft = (430, 560)
+        self.player_rect.midbottom = (450, 628)
         self.state = "PLAYING"
         self.feedback_msg = "Touche une lettre pour la porter dans la case qui brille !"
         self.feedback_color = COLOR_TARGET
         self.first_try = True
-        self.hint_timer = 45
+        self.hint_timer = 0
         self._speak_prompt()
 
     def _speak_prompt(self):

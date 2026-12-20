@@ -3,6 +3,7 @@ import math
 import random
 import sys
 
+from characters import load_character_sprite
 from platformer_themes import (
     THEMES,
     build_backdrop_surface,
@@ -76,7 +77,7 @@ class PlatformerScene:
         self.flag_reached = False
 
         # Player state
-        self.player_rect = pygame.Rect(100, 500, 30, 42)
+        self.player_rect = pygame.Rect(100, 500, 38, 56)
         self.vx = 0.0
         self.vy = 0.0
         self.facing_right = True
@@ -135,11 +136,14 @@ class PlatformerScene:
         if char_key == self._cached_char_key and self.sprite_right is not None:
             return
         self._cached_char_key = char_key
-        src = getattr(self.director, "math_player_sprite", None) or self.director.maze_player_sprite
-        ow, oh = src.get_size()
-        target_h = 44
-        target_w = max(1, int(target_h * (ow / max(1, oh))))
-        self.sprite_right = pygame.transform.smoothscale(src, (target_w, target_h))
+        target_h = 72
+        spr = load_character_sprite(char_key, target_height=target_h)
+        if spr is None:
+            src = getattr(self.director, "math_player_sprite", None) or self.director.maze_player_sprite
+            ow, oh = src.get_size()
+            target_w = max(1, int(target_h * (ow / max(1, oh))))
+            spr = pygame.transform.smoothscale(src, (target_w, target_h))
+        self.sprite_right = spr
         self.sprite_left = pygame.transform.flip(self.sprite_right, True, False)
 
     def load_map(self):
