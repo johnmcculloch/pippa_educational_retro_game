@@ -332,23 +332,26 @@ class PlatformerScene:
         if self.state != "PLAYING":
             return
 
-        # True Multitouch (Android tablet / pygbag)
-        if event.type == pygame.FINGERDOWN:
-            self.show_touch_ui = True
-            pos = (int(event.x * WIDTH), int(event.y * HEIGHT))
-            if self._check_door_tap(pos):
+        # True Multitouch (Android tablet / pygbag / Linux touchscreen; ignore macOS trackpads)
+        if event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP):
+            if sys.platform == "darwin":
                 return
-            self.active_fingers[event.finger_id] = pos
-            if self.btn_jump.collidepoint(pos):
-                self._trigger_jump()
-            return
-        elif event.type == pygame.FINGERMOTION:
-            if event.finger_id in self.active_fingers:
-                self.active_fingers[event.finger_id] = (int(event.x * WIDTH), int(event.y * HEIGHT))
-            return
-        elif event.type == pygame.FINGERUP:
-            self.active_fingers.pop(event.finger_id, None)
-            return
+            if event.type == pygame.FINGERDOWN:
+                self.show_touch_ui = True
+                pos = (int(event.x * WIDTH), int(event.y * HEIGHT))
+                if self._check_door_tap(pos):
+                    return
+                self.active_fingers[event.finger_id] = pos
+                if self.btn_jump.collidepoint(pos):
+                    self._trigger_jump()
+                return
+            elif event.type == pygame.FINGERMOTION:
+                if event.finger_id in self.active_fingers:
+                    self.active_fingers[event.finger_id] = (int(event.x * WIDTH), int(event.y * HEIGHT))
+                return
+            elif event.type == pygame.FINGERUP:
+                self.active_fingers.pop(event.finger_id, None)
+                return
 
         # Mouse fallback (desktop testing & single-touch web)
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:

@@ -76,7 +76,7 @@ if [ ! -d "$VENV_DIR" ]; then
     python3 -m venv "$VENV_DIR"
 fi
 "$VENV_DIR/bin/python3" -m pip install --quiet --upgrade pip
-"$VENV_DIR/bin/python3" -m pip install --quiet pygame-ce gTTS pyttsx3
+"$VENV_DIR/bin/python3" -m pip install --quiet pygame-ce gTTS
 
 # ------------------------------------------------------
 # [4/4] Create Desktop & Applications menu shortcuts
@@ -92,7 +92,7 @@ Type=Application
 Version=1.0
 Name=Pippa's School Quest
 Comment=Bilingual English & French educational retro platformer
-Exec=$VENV_DIR/bin/python3 $INSTALL_DIR/pippa_educational_retrogame.py
+Exec=$VENV_DIR/bin/python3 $INSTALL_DIR/main.py
 Path=$INSTALL_DIR
 Icon=$INSTALL_DIR/assets/pippa.png
 Terminal=false

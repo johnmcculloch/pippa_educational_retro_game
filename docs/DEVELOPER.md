@@ -30,13 +30,7 @@ Configured in [gameplay_parameters.py](../gameplay_parameters.py):
 ```bash
 git clone https://github.com/johnmcculloch/pippa_educational_retro_game.git
 cd pippa_educational_retro_game
-python3 -m pip install pygame-ce gTTS pyttsx3
-python3 pippa_educational_retrogame.py
-```
-
-Or run the async entry point (`main.py`), which powers both desktop and `pygbag` WebAssembly exports:
-
-```bash
+python3 -m pip install pygame-ce gTTS
 python3 main.py
 ```
 

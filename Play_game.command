@@ -19,10 +19,10 @@ fi
 
 echo "Checking and installing required game packages..."
 python3 -m pip install --quiet --upgrade pip
-python3 -m pip install --quiet pygame-ce gTTS pyttsx3
+python3 -m pip install --quiet pygame-ce gTTS
 
 echo ""
 echo "Launching game..."
-python3 pippa_educational_retrogame.py
+python3 main.py
 
 read -p "Game closed. Press Enter to exit..."

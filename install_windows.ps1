@@ -65,7 +65,7 @@ if (-not (Test-Path $VenvDir)) {
 $VenvPython = Join-Path $VenvDir "Scripts\python.exe"
 $VenvPythonW = Join-Path $VenvDir "Scripts\pythonw.exe"
 & $VenvPython -m pip install --quiet --upgrade pip
-& $VenvPython -m pip install --quiet pygame-ce gTTS pyttsx3
+& $VenvPython -m pip install --quiet pygame-ce gTTS
 
 # [4/4] Create Desktop shortcut
 Write-Host "[4/4] Creating Desktop shortcut..."
@@ -74,7 +74,7 @@ $ShortcutPath = Join-Path $DesktopPath "Pippa's School Quest.lnk"
 $WshShell = New-Object -ComObject WScript.Shell
 $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
 $Shortcut.TargetPath = $VenvPythonW
-$Shortcut.Arguments = "pippa_educational_retrogame.py"
+$Shortcut.Arguments = "main.py"
 $Shortcut.WorkingDirectory = $InstallDir
 $Shortcut.Description = "Pippa's School Quest - Bilingual Educational Game"
 $Shortcut.Save()

@@ -4,7 +4,7 @@ import pygame
 
 IS_WEB = (sys.platform == "emscripten")
 
-from pippa_educational_retrogame import GameDirector, WIDTH, HEIGHT, FPS
+from pippa_educational_retrogame import GameDirector, WIDTH, HEIGHT, FPS, save_high_score
 
 
 async def main():
@@ -21,8 +21,14 @@ async def main():
     while running:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
+                director.speech.stop()
+                if not director.practice_mode and director.score > 0:
+                    save_high_score(director.player_name, director.score)
                 running = False
             elif event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP):
+                # Ignore indirect multi-touch trackpad events on macOS desktops/laptops
+                if sys.platform == "darwin":
+                    continue
                 if getattr(director.active_scene, "handles_multitouch", False):
                     director.handle_event(event)
                 elif event.type == pygame.FINGERDOWN:
